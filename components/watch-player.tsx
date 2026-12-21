@@ -50,7 +50,11 @@ export function WatchPlayer({ videoId, formats, subtitle }: WatchPlayerProps) {
     // A pause or reload right after play() rejects with AbortError; that is not a playback failure.
     else if (audio.paused)
       void audio.play().catch((error: Error) => {
-        if (error.name !== "AbortError") setFailed(true);
+        if (error.name === "AbortError") return;
+        // The video track has no sound, so the browser lets it autoplay while blocking this
+        // audio element until the viewer interacts; stop the picture instead of playing it mute.
+        if (error.name === "NotAllowedError") video.pause();
+        else setFailed(true);
       });
   };
 
@@ -170,7 +174,7 @@ export function WatchPlayer({ videoId, formats, subtitle }: WatchPlayerProps) {
         >
           {subtitle && <track src={subtitle} srcLang="pt-BR" label="Português" kind="captions" default />}
         </video>
-        <audio ref={audioRef} aria-hidden="true" className="hidden" onLoadedMetadata={syncAudio} />
+        <audio ref={audioRef} aria-hidden="true" className="hidden" onLoadedMetadata={syncAudio} onError={() => setFailed(true)} />
       </div>
     </div>
   );
