@@ -27,3 +27,6 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
+
+# YouTube login session used for private videos (never committed)
+youtube-cookies.txt

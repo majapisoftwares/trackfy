@@ -1,0 +1,186 @@
+import { copyFile, mkdtemp, rm, stat } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { ObjectId } from "mongodb";
+import youtubedl from "youtube-dl-exec";
+import { logger } from "@/src/lib/server/logger";
+import { getVideoCatalog, type TitleType } from "./catalog";
+import { ExtractionCache } from "./extraction-cache";
+import type { VideoLanguage } from "./languages";
+import type { PlaybackFormat } from "./playback-qualities";
+import { youtubeCookieFile, youtubeExtractorArgs } from "./youtube/cookie-file";
+
+type YtFormat = Omit<PlaybackFormat, "url"> & { url?: string };
+type YtResponse = {
+  formats?: YtFormat[];
+  subtitles?: Record<string, { ext: string; url: string; name?: string }[]>;
+};
+
+export type WatchVideo = {
+  _id: string;
+  id: string;
+  channelId: string;
+  language: VideoLanguage;
+  formats: PlaybackFormat[];
+  subtitle?: string;
+};
+
+export type WatchInfo = {
+  _id: string;
+  type: TitleType;
+  title: string;
+  showId?: string;
+  videos: WatchVideo[];
+};
+
+export class WatchTitleNotFoundError extends Error {}
+
+// Reuse signed formats briefly instead of refreshing the YouTube session for
+// every navigation. Replacing the cookie export automatically invalidates it.
+const cacheGlobal = globalThis as typeof globalThis & {
+  trackfyExtractionCache?: ExtractionCache<YtResponse>;
+};
+const extractedVideos = (cacheGlobal.trackfyExtractionCache ||= new ExtractionCache<YtResponse>());
+
+const FORMAT_FIELDS = [
+  "format_id",
+  "format_note",
+  "height",
+  "width",
+  "fps",
+  "ext",
+  "protocol",
+  "vcodec",
+  "acodec",
+  "tbr",
+  "abr",
+  "filesize_approx",
+  "filesize",
+] as const;
+
+async function extract(videoId: string, extractorArgs: string | undefined): Promise<YtResponse> {
+  const cookieFile = youtubeCookieFile();
+  const cookieDirectory = await mkdtemp(path.join(os.tmpdir(), "trackfy-cookies-"));
+  try {
+    // yt-dlp rewrites the cookie file it reads; it gets a disposable copy so the
+    // saved export is never modified by extraction.
+    const temporaryCookies = path.join(cookieDirectory, "cookies.txt");
+    let cookies: string | undefined;
+    try {
+      await copyFile(cookieFile, temporaryCookies);
+      cookies = temporaryCookies;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    const info = (await youtubedl(
+      `https://www.youtube.com/watch?v=${videoId}`,
+      {
+        dumpJson: true,
+        noWarnings: true,
+        ...(cookies ? { cookies } : {}),
+        ...(extractorArgs ? { extractorArgs } : {}),
+        jsRuntimes: `node:${process.execPath}`,
+      } as Parameters<typeof youtubedl>[1],
+      { windowsHide: true } as Parameters<typeof youtubedl>[2],
+    )) as unknown as YtResponse;
+    if (!info.formats?.length) throw new Error("No playable formats extracted");
+    return info;
+  } finally {
+    if (path.dirname(cookieDirectory) === path.resolve(os.tmpdir()))
+      await rm(cookieDirectory, { recursive: true, force: true });
+  }
+}
+
+function pad(value: number) {
+  return value.toString().padStart(2, "0");
+}
+
+export async function getWatchInfo(id: string): Promise<WatchInfo> {
+  const catalog = await getVideoCatalog();
+  const _id = new ObjectId(id);
+
+  const title = await (async () => {
+    const movie = await catalog.movies.findOne({ _id }, { projection: { videos: 1, title: 1 } });
+    if (movie) return { _id: id, type: "MOVIE" as const, title: movie.title, videos: movie.videos };
+
+    const episode = await catalog.episodes.findOne(
+      { _id },
+      { projection: { videos: 1, title: 1, seasonId: 1, number: 1 } },
+    );
+    if (!episode || typeof episode.number !== "number") throw new WatchTitleNotFoundError();
+    const season = await catalog.seasons.findOne(
+      { _id: episode.seasonId },
+      { projection: { showId: 1, number: 1 } },
+    );
+    if (!season || typeof season.number !== "number") throw new WatchTitleNotFoundError();
+    const show = await catalog.shows.findOne(
+      { _id: season.showId, published: true },
+      { projection: { title: 1 } },
+    );
+    if (!show) throw new WatchTitleNotFoundError();
+    return {
+      _id: id,
+      type: "EPISODE" as const,
+      title: `${show.title} S${pad(season.number)}E${pad(episode.number)}${episode.title ? ` ${episode.title}` : ""}`,
+      showId: show._id.toHexString(),
+      videos: episode.videos,
+    };
+  })();
+
+  const videos = await catalog.videos
+    .find({ _id: { $in: title.videos } }, { projection: { channelId: 1, id: 1, language: 1 } })
+    .toArray();
+
+  const watchVideos = await Promise.all(
+    videos.map(async (video): Promise<WatchVideo> => {
+      const channel = await catalog.channels.findOne({ _id: video.channelId });
+      if (!channel) throw new Error(`Channel ${video.channelId} not found`);
+
+      let formats: YtFormat[] = [];
+      let subtitle: string | undefined;
+      try {
+        const cookieVersion = await stat(youtubeCookieFile())
+          .then((file) => file.mtimeMs)
+          .catch(() => 0);
+        const info = await extractedVideos.get(
+          `${video.id}:${video.channelId}:${cookieVersion}`,
+          () => extract(video.id, youtubeExtractorArgs(channel)),
+        );
+        formats = info.formats ?? [];
+        const languages = Object.keys(info.subtitles ?? {});
+        const subtitleUrl = languages.length
+          ? info.subtitles?.[languages[0]]?.find((s) => s.ext === "vtt")?.url
+          : undefined;
+        if (subtitleUrl)
+          subtitle = `/api/media/${video._id.toHexString()}?source=${encodeURIComponent(subtitleUrl)}`;
+      } catch (error) {
+        logger.error(
+          {
+            videoId: video.id,
+            channel: channel.channelName,
+            error: error instanceof Error ? error.name : "ExtractionError",
+          },
+          "Não foi possível extrair os formatos do vídeo",
+        );
+      }
+
+      return {
+        _id: video._id.toHexString(),
+        id: video.id,
+        channelId: video.channelId.toHexString(),
+        language: video.language,
+        subtitle,
+        formats: formats
+          .filter((format): format is YtFormat & { url: string } => Boolean(format.url))
+          .map((format) => ({
+            ...(Object.fromEntries(
+              FORMAT_FIELDS.filter((field) => format[field] !== undefined).map((field) => [field, format[field]]),
+            ) as Omit<PlaybackFormat, "url">),
+            url: `/api/media/${video._id.toHexString()}?source=${encodeURIComponent(format.url)}`,
+          })),
+      };
+    }),
+  );
+
+  return { ...title, videos: watchVideos };
+}
