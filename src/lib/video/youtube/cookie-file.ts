@@ -1,3 +1,4 @@
+import { readFile, rename, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 // One Google login serves every Trackfy brand channel; the file always stays on
@@ -45,4 +46,28 @@ export function cookieHeaderFor(cookies: NetscapeCookie[], url: URL): string | u
     );
   });
   return matches.length ? matches.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ") : undefined;
+}
+
+const LOGIN_COOKIES = ["SID", "__Secure-3PSID", "__Secure-1PSID"];
+
+// YouTube rotates the session cookies on every request and yt-dlp stores the new
+// values in the file it read, so keeping them is what lets the login renew itself.
+// The saved file keeps its modification time so the extraction cache is not
+// invalidated, and a file replaced by a fresh import in the meantime is left alone.
+export async function keepRotatedCookies(usedCopy: string, savedFile: string, savedMtimeMs: number): Promise<boolean> {
+  try {
+    const rotated = await readFile(usedCopy, "utf8");
+    const cookies = parseYoutubeCookies(rotated);
+    if (!LOGIN_COOKIES.some((name) => cookies.some((cookie) => cookie.name === name))) return false;
+    const current = await stat(savedFile);
+    if (Math.floor(current.mtimeMs) !== Math.floor(savedMtimeMs)) return false;
+    if (rotated === (await readFile(savedFile, "utf8"))) return false;
+    const staging = `${savedFile}.${process.pid}.tmp`;
+    await writeFile(staging, rotated, { mode: 0o600 });
+    await utimes(staging, current.atimeMs / 1000, current.mtimeMs / 1000);
+    await rename(staging, savedFile);
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -8,7 +8,7 @@ import { getVideoCatalog, type TitleType } from "./catalog";
 import { ExtractionCache } from "./extraction-cache";
 import type { VideoLanguage } from "./languages";
 import type { PlaybackFormat } from "./playback-qualities";
-import { youtubeCookieFile, youtubeExtractorArgs } from "./youtube/cookie-file";
+import { keepRotatedCookies, youtubeCookieFile, youtubeExtractorArgs } from "./youtube/cookie-file";
 
 type YtFormat = Omit<PlaybackFormat, "url"> & {
   url?: string;
@@ -76,11 +76,13 @@ async function extract(videoId: string, extractorArgs: string | undefined): Prom
   const cookieFile = youtubeCookieFile();
   const cookieDirectory = await mkdtemp(path.join(os.tmpdir(), "trackfy-cookies-"));
   try {
-    // yt-dlp rewrites the cookie file it reads; it gets a disposable copy so the
-    // saved export is never modified by extraction.
+    // yt-dlp rewrites the cookie file it reads, so it gets a copy; the rotated
+    // login is saved back only after a successful extraction.
     const temporaryCookies = path.join(cookieDirectory, "cookies.txt");
     let cookies: string | undefined;
+    let savedMtime = 0;
     try {
+      savedMtime = (await stat(cookieFile)).mtimeMs;
       await copyFile(cookieFile, temporaryCookies);
       cookies = temporaryCookies;
     } catch (error) {
@@ -98,6 +100,7 @@ async function extract(videoId: string, extractorArgs: string | undefined): Prom
       { windowsHide: true } as Parameters<typeof youtubedl>[2],
     )) as unknown as YtResponse;
     if (!info.formats?.length) throw new Error("No playable formats extracted");
+    if (cookies) await keepRotatedCookies(cookies, cookieFile, savedMtime);
     return info;
   } finally {
     if (path.dirname(cookieDirectory) === path.resolve(os.tmpdir()))
@@ -154,7 +157,7 @@ export async function getWatchInfo(id: string): Promise<WatchInfo> {
       let subtitle: string | undefined;
       try {
         const cookieVersion = await stat(youtubeCookieFile())
-          .then((file) => file.mtimeMs)
+          .then((file) => Math.floor(file.mtimeMs))
           .catch(() => 0);
         const info = await extractedVideos.get(
           `${video.id}:${video.channelId}:${cookieVersion}`,
