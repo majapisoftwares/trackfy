@@ -31,7 +31,9 @@ function isAllowedSource(url: URL): boolean {
     !url.password &&
     (!url.port || url.port === "443") &&
     (url.pathname.startsWith("/videoplayback") ||
-      (youtube && (url.pathname.startsWith("/api/manifest/") || url.pathname.startsWith("/api/timedtext"))))
+      // HLS manifests are served from youtube.com or manifest.googlevideo.com.
+      url.pathname.startsWith("/api/manifest/") ||
+      (youtube && url.pathname.startsWith("/api/timedtext")))
   );
 }
 
