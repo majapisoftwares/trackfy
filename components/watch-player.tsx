@@ -47,7 +47,11 @@ export function WatchPlayer({ videoId, formats, subtitle }: WatchPlayerProps) {
     if (audio.readyState && Math.abs(audio.currentTime - video.currentTime) > 0.25)
       audio.currentTime = video.currentTime;
     if (video.paused) audio.pause();
-    else if (audio.paused) void audio.play().catch(() => setFailed(true));
+    // A pause or reload right after play() rejects with AbortError; that is not a playback failure.
+    else if (audio.paused)
+      void audio.play().catch((error: Error) => {
+        if (error.name !== "AbortError") setFailed(true);
+      });
   };
 
   useEffect(() => {
@@ -66,7 +70,7 @@ export function WatchPlayer({ videoId, formats, subtitle }: WatchPlayerProps) {
         );
       if (!previous.paused)
         void video.play().catch((error: Error) => {
-          if (error.name !== "NotAllowedError" && !cancelled) setFailed(true);
+          if (error.name !== "NotAllowedError" && error.name !== "AbortError" && !cancelled) setFailed(true);
         });
     };
     video.addEventListener("loadedmetadata", restore, { once: true });
