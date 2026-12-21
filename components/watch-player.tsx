@@ -89,7 +89,9 @@ export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: W
   // A Chromecast cannot merge separate audio, so it gets a rendition that carries its own sound.
   useEffect(() => {
     const withSound = qualities.find((quality) => !quality.audio && quality.video.protocol === "https");
-    setCastSource(withSound ? new URL(withSound.video.url, window.location.origin).href : undefined);
+    // Safari on iOS has no Cast framework and loading it rejects with an unhandled error.
+    const canCast = "chrome" in window && !/iPhone|iPad|iPod/.test(navigator.userAgent);
+    setCastSource(withSound && canCast ? new URL(withSound.video.url, window.location.origin).href : undefined);
   }, [qualities]);
 
   const syncAudio = () => {
@@ -176,7 +178,8 @@ export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: W
   };
 
   const iconButton =
-    "pointer-events-auto inline-flex size-10 shrink-0 items-center justify-center text-white transition-colors hover:bg-white/15 focus-visible:bg-white/15 data-[hidden]:hidden data-[availability=unsupported]:hidden";
+    "pointer-events-auto inline-flex size-10 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/20 focus-visible:bg-white/20 data-[hidden]:hidden data-[availability=unsupported]:hidden";
+  const glass = "border border-white/20 bg-black/35 shadow-lg shadow-black/30 backdrop-blur-xl backdrop-saturate-150";
   const trackClass = "absolute inset-x-0 h-1 bg-white/30 group-data-[interactive]:h-1.5";
 
   return (
@@ -193,13 +196,13 @@ export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: W
             </Video>
           )}
           {storyboard && <SeekThumbnails key={videoId} storyboard={storyboard} />}
-          <GoogleCast src={castSource} title={title} />
+          {castSource && <GoogleCast src={castSource} title={title} />}
           <PlayButton
             className="absolute inset-0 cursor-pointer"
             render={(props, state) => (
               <button {...props} type="button">
                 {state.paused && (
-                  <span className="absolute left-1/2 top-1/2 flex size-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/60">
+                  <span className="absolute left-1/2 top-1/2 flex size-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-white/15 shadow-lg backdrop-blur-xl">
                     <Play size={30} fill="currentColor" aria-hidden />
                   </span>
                 )}
@@ -208,13 +211,13 @@ export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: W
           />
           <Controls.Root>
             <Controls.Content className="pointer-events-none absolute inset-0 flex flex-col justify-between opacity-0 transition-opacity data-[visible]:opacity-100 [&:has(:focus-visible)]:opacity-100">
-              <div className="flex items-center gap-1 bg-gradient-to-b from-black/70 to-transparent px-2 pb-6 pt-2">
-                <button type="button" onClick={goBack} aria-label="Voltar" className={iconButton}>
+              <div className="flex items-center gap-2 p-3">
+                <button type="button" onClick={goBack} aria-label="Voltar" className={`${iconButton} ${glass}`}>
                   <ArrowLeft size={22} aria-hidden />
                 </button>
-                <p className="min-w-0 truncate px-2 text-base font-semibold">{title}</p>
+                <p className={`min-w-0 truncate rounded-full px-4 py-2 text-base font-semibold ${glass}`}>{title}</p>
               </div>
-              <div className="bg-gradient-to-t from-black/80 to-transparent px-2 pb-1 pt-8">
+              <div className={`mx-3 mb-3 rounded-2xl px-3 pb-2 pt-3 ${glass}`}>
                 <TimeSlider.Root className="group pointer-events-auto relative mx-2 flex h-5 cursor-pointer items-center">
                   <TimeSlider.Track className={trackClass}>
                     <TimeSlider.Buffer className="absolute left-0 top-0 h-full bg-white/30" style={{ width: "var(--media-slider-buffer)" }} />
@@ -262,13 +265,13 @@ export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: W
                       aria-expanded={menuOpen}
                       aria-label={`Qualidade, ${selected.label}`}
                       onClick={() => setMenuOpen((open) => !open)}
-                      className="inline-flex h-10 items-center gap-2 px-3 text-sm font-semibold hover:bg-white/15"
+                      className="inline-flex h-10 items-center gap-2 rounded-full px-3 text-sm font-semibold hover:bg-white/20"
                     >
                       <Settings2 size={20} aria-hidden />
                       {selected.label}
                     </button>
                     {menuOpen && (
-                      <div role="menu" aria-label="Qualidade" className="absolute bottom-full right-0 mb-1 max-h-[60vh] min-w-36 overflow-auto bg-black/90 py-1">
+                      <div role="menu" aria-label="Qualidade" className={`absolute bottom-full right-0 mb-2 max-h-[60vh] min-w-40 overflow-auto rounded-2xl py-1 ${glass} bg-black/60`}>
                         {qualities.map((quality) => (
                           <button
                             key={quality.id}
@@ -281,7 +284,7 @@ export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: W
                               setSelectedId(quality.id);
                               setMenuOpen(false);
                             }}
-                            className="flex h-10 w-full items-center justify-between gap-4 px-4 text-left text-sm hover:bg-white/15"
+                            className="flex h-10 w-full items-center justify-between gap-4 px-4 text-left text-sm hover:bg-white/20"
                           >
                             {quality.label}
                             {quality.id === selected.id && <Check size={16} aria-hidden />}
