@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AirPlayButton,
   CastButton,
   Container,
   Controls,
@@ -17,10 +18,10 @@ import {
 import { GoogleCast } from "@videojs/react/extensions/google-cast";
 import { HlsJsVideo } from "@videojs/react/media/hlsjs-video";
 import { Video, VideoPlayer } from "@videojs/react/video";
-import { ArrowLeft, Cast, Check, Maximize, Minimize, Pause, Play, Settings2, Volume2, VolumeX } from "lucide-react";
+import { Airplay, ArrowLeft, Cast, Check, Maximize, Minimize, Pause, Play, Settings2, Volume2, VolumeX } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Storyboard, WatchVideo } from "@/src/lib/video/watch-info";
 import { getPlaybackQualities } from "@/src/lib/video/playback-qualities";
 
@@ -80,19 +81,27 @@ export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: W
   const [menuOpen, setMenuOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [castSource, setCastSource] = useState<string>();
+  const [airPlayHint, setAirPlayHint] = useState(false);
   const selected = qualities.find((quality) => quality.id === selectedId) || qualities[0];
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const resume = useRef({ time: 0, paused: true });
 
   // A Chromecast cannot merge separate audio, so it gets a rendition that carries its own sound.
+  // Safari on iOS has no Cast framework and loading it rejects with an unhandled error.
+  const castOrigin = useSyncExternalStore(
+    () => () => {},
+    () => ("chrome" in window && !/iPhone|iPad|iPod/.test(navigator.userAgent) ? window.location.origin : ""),
+    () => "",
+  );
+  const castQuality = qualities.find((quality) => !quality.audio && quality.video.protocol === "https");
+  const castSource = castOrigin && castQuality ? new URL(castQuality.video.url, castOrigin).href : undefined;
+
   useEffect(() => {
-    const withSound = qualities.find((quality) => !quality.audio && quality.video.protocol === "https");
-    // Safari on iOS has no Cast framework and loading it rejects with an unhandled error.
-    const canCast = "chrome" in window && !/iPhone|iPad|iPod/.test(navigator.userAgent);
-    setCastSource(withSound && canCast ? new URL(withSound.video.url, window.location.origin).href : undefined);
-  }, [qualities]);
+    if (!airPlayHint) return;
+    const timer = setTimeout(() => setAirPlayHint(false), 6000);
+    return () => clearTimeout(timer);
+  }, [airPlayHint]);
 
   const syncAudio = () => {
     const video = videoRef.current;
@@ -293,6 +302,32 @@ export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: W
                       </div>
                     )}
                   </div>
+                  <AirPlayButton
+                    className={iconButton}
+                    render={(props, state) => (
+                      <button
+                        {...props}
+                        type="button"
+                        aria-label="AirPlay"
+                        onClick={(event) => {
+                          // The TV receives only the picture of a video-only quality, so switch to one that carries its own sound first.
+                          const withSound = qualities.find((quality) => !quality.audio);
+                          if (selected.audio && withSound) {
+                            event.preventDefault();
+                            const video = videoRef.current;
+                            if (video) resume.current = { time: video.currentTime, paused: video.paused };
+                            setSelectedId(withSound.id);
+                            setAirPlayHint(true);
+                            return;
+                          }
+                          setAirPlayHint(false);
+                          props.onClick?.(event);
+                        }}
+                      >
+                        <Airplay size={22} fill={state.state === "connected" ? "currentColor" : "none"} aria-hidden />
+                      </button>
+                    )}
+                  />
                   <CastButton
                     className={iconButton}
                     render={(props, state) => (
@@ -313,6 +348,11 @@ export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: W
               </div>
             </Controls.Content>
           </Controls.Root>
+          {airPlayHint && (
+            <p role="status" className={`pointer-events-none absolute inset-x-4 top-20 z-40 mx-auto w-fit max-w-md rounded-2xl px-4 py-2 text-sm ${glass}`}>
+              Qualidade ajustada para {selected.label} para transmitir com som. Toque no AirPlay de novo.
+            </p>
+          )}
           {failed && (
             <div role="alert" className="absolute inset-x-4 top-16 z-40 mx-auto max-w-md border border-red-500/30 bg-red-950/90 p-4 text-stone-100">
               <p className="font-semibold">Não foi possível reproduzir esta qualidade</p>
