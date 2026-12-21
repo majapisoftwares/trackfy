@@ -41,6 +41,6 @@ export function WatchView({ info, preferredLanguage, isAuthenticated }: WatchVie
     }).catch(() => undefined);
   }, [videoFromHash, isAuthenticated]);
 
-  if (!video) return <WatchPlayer key="none" videoId="" formats={[]} />;
-  return <WatchPlayer key={video._id} videoId={video.id} formats={video.formats} subtitle={video.subtitle} />;
+  if (!video) return <WatchPlayer key="none" videoId="" title={info.title} formats={[]} />;
+  return <WatchPlayer key={video._id} videoId={video.id} title={info.title} formats={video.formats} subtitle={video.subtitle} storyboard={video.storyboard} />;
 }

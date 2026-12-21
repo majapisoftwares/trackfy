@@ -10,10 +10,23 @@ import type { VideoLanguage } from "./languages";
 import type { PlaybackFormat } from "./playback-qualities";
 import { youtubeCookieFile, youtubeExtractorArgs } from "./youtube/cookie-file";
 
-type YtFormat = Omit<PlaybackFormat, "url"> & { url?: string };
+type YtFormat = Omit<PlaybackFormat, "url"> & {
+  url?: string;
+  rows?: number;
+  columns?: number;
+  fragments?: { url: string; duration: number }[];
+};
 type YtResponse = {
   formats?: YtFormat[];
   subtitles?: Record<string, { ext: string; url: string; name?: string }[]>;
+};
+
+export type Storyboard = {
+  width: number;
+  height: number;
+  rows: number;
+  columns: number;
+  sheets: { url: string; duration: number }[];
 };
 
 export type WatchVideo = {
@@ -23,6 +36,7 @@ export type WatchVideo = {
   language: VideoLanguage;
   formats: PlaybackFormat[];
   subtitle?: string;
+  storyboard?: Storyboard;
 };
 
 export type WatchInfo = {
@@ -164,9 +178,25 @@ export async function getWatchInfo(id: string): Promise<WatchInfo> {
         );
       }
 
+      const proxied = (url: string) => `/api/media/${video._id.toHexString()}?source=${encodeURIComponent(url)}`;
+      // YouTube serves seek previews as sprite sheets listed as "sb*" formats without a url.
+      const sprite = formats
+        .filter((format) => format.format_id.startsWith("sb") && format.fragments?.length && format.rows && format.columns)
+        .sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0];
+      const storyboard: Storyboard | undefined = sprite
+        ? {
+            width: sprite.width ?? 0,
+            height: sprite.height ?? 0,
+            rows: sprite.rows ?? 0,
+            columns: sprite.columns ?? 0,
+            sheets: (sprite.fragments ?? []).map((fragment) => ({ url: proxied(fragment.url), duration: fragment.duration })),
+          }
+        : undefined;
+
       return {
         _id: video._id.toHexString(),
         id: video.id,
+        storyboard,
         channelId: video.channelId.toHexString(),
         language: video.language,
         subtitle,

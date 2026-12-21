@@ -24,16 +24,18 @@ function empty(status: number, extra: Record<string, string> = {}) {
 function isAllowedSource(url: URL): boolean {
   const youtube = url.hostname === "youtube.com" || url.hostname.endsWith(".youtube.com");
   const media = url.hostname.endsWith(".googlevideo.com");
+  const storyboard = url.hostname.endsWith(".ytimg.com") && url.pathname.startsWith("/sb/");
   return (
     url.protocol === "https:" &&
-    (youtube || media) &&
+    (youtube || media || storyboard) &&
     !url.username &&
     !url.password &&
     (!url.port || url.port === "443") &&
     (url.pathname.startsWith("/videoplayback") ||
       // HLS manifests are served from youtube.com or manifest.googlevideo.com.
       url.pathname.startsWith("/api/manifest/") ||
-      (youtube && url.pathname.startsWith("/api/timedtext")))
+      (youtube && url.pathname.startsWith("/api/timedtext")) ||
+      storyboard)
   );
 }
 

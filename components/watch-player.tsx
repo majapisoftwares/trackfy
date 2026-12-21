@@ -1,14 +1,35 @@
 "use client";
 
+import {
+  CastButton,
+  Container,
+  Controls,
+  FullscreenButton,
+  MuteButton,
+  PlayButton,
+  Slider,
+  type TextCueInit,
+  Time,
+  TimeSlider,
+  useCreateTextTrack,
+  VolumeSlider,
+} from "@videojs/react";
+import { GoogleCast } from "@videojs/react/extensions/google-cast";
+import { HlsJsVideo } from "@videojs/react/media/hlsjs-video";
+import { Video, VideoPlayer } from "@videojs/react/video";
+import { ArrowLeft, Cast, Check, Maximize, Minimize, Pause, Play, Settings2, Volume2, VolumeX } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { WatchVideo } from "@/src/lib/video/watch-info";
+import type { Storyboard, WatchVideo } from "@/src/lib/video/watch-info";
 import { getPlaybackQualities } from "@/src/lib/video/playback-qualities";
 
 type WatchPlayerProps = {
   videoId: string;
+  title: string;
   formats: WatchVideo["formats"];
   subtitle?: string;
+  storyboard?: Storyboard;
 };
 
 function UnavailableAlert() {
@@ -25,15 +46,51 @@ function UnavailableAlert() {
   );
 }
 
-export function WatchPlayer({ videoId, formats, subtitle }: WatchPlayerProps) {
+function SeekThumbnails({ storyboard }: { storyboard: Storyboard }) {
+  const cues = useMemo(() => {
+    const framesPerSheet = storyboard.rows * storyboard.columns;
+    const result: TextCueInit[] = [];
+    let start = 0;
+    for (const sheet of storyboard.sheets) {
+      const interval = sheet.duration / framesPerSheet;
+      for (let frame = 0; frame < framesPerSheet; frame++) {
+        result.push({
+          startTime: start + frame * interval,
+          endTime: start + (frame + 1) * interval,
+          value: {
+            url: sheet.url,
+            width: storyboard.width,
+            height: storyboard.height,
+            coords: { x: (frame % storyboard.columns) * storyboard.width, y: Math.floor(frame / storyboard.columns) * storyboard.height },
+          },
+        });
+      }
+      start += sheet.duration;
+    }
+    return result;
+  }, [storyboard]);
+  useCreateTextTrack({ kind: "metadata", label: "thumbnails", cues });
+  return null;
+}
+
+export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: WatchPlayerProps) {
+  const router = useRouter();
   const qualities = useMemo(() => getPlaybackQualities(formats), [formats]);
   const [selectedId, setSelectedId] = useState<string>();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [castSource, setCastSource] = useState<string>();
   const selected = qualities.find((quality) => quality.id === selectedId) || qualities[0];
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
-  const resume = useRef({ time: 0, paused: false });
+  const resume = useRef({ time: 0, paused: true });
+
+  // A Chromecast cannot merge separate audio, so it gets a rendition that carries its own sound.
+  useEffect(() => {
+    const withSound = qualities.find((quality) => !quality.audio && quality.video.protocol === "https");
+    setCastSource(withSound ? new URL(withSound.video.url, window.location.origin).href : undefined);
+  }, [qualities]);
 
   const syncAudio = () => {
     const video = videoRef.current;
@@ -64,7 +121,6 @@ export function WatchPlayer({ videoId, formats, subtitle }: WatchPlayerProps) {
     if (!video || !selected) return;
     const previous = { ...resume.current };
     let cancelled = false;
-    let hls: import("hls.js").default | undefined;
     setFailed(false);
     const restore = () => {
       if (previous.time > 0)
@@ -77,105 +133,199 @@ export function WatchPlayer({ videoId, formats, subtitle }: WatchPlayerProps) {
           if (error.name !== "NotAllowedError" && error.name !== "AbortError" && !cancelled) setFailed(true);
         });
     };
-    video.addEventListener("loadedmetadata", restore, { once: true });
+    if (video.readyState >= 1) restore();
+    else video.addEventListener("loadedmetadata", restore, { once: true });
     if (audio) {
       audio.pause();
       if (selected.audio) audio.src = selected.audio.url;
       else audio.removeAttribute("src");
       audio.load();
     }
-    if (selected.video.protocol.startsWith("m3u8")) {
-      video.removeAttribute("src");
-      video.load();
-      void import("hls.js")
-        .then(({ default: Hls }) => {
-          if (cancelled) return;
-          if (!Hls.isSupported()) {
-            if (video.canPlayType("application/vnd.apple.mpegurl")) {
-              video.src = selected.video.url;
-              video.load();
-            } else setFailed(true);
-            return;
-          }
-          hls = new Hls({ startPosition: previous.time, maxBufferLength: 20 });
-          hls.on(Hls.Events.ERROR, (_, data) => {
-            if (data.fatal && !cancelled) setFailed(true);
-          });
-          hls.loadSource(selected.video.url);
-          hls.attachMedia(video);
-        })
-        .catch(() => {
-          if (!cancelled) setFailed(true);
-        });
-    } else {
-      video.src = selected.video.url;
-      video.load();
-    }
     return () => {
       cancelled = true;
       video.removeEventListener("loadedmetadata", restore);
-      hls?.destroy();
       audio?.pause();
     };
   }, [videoId, selected, retry]);
 
   if (!selected) return <UnavailableAlert />;
 
+  const mediaKey = `${selected.id}:${retry}`;
+  const isHls = selected.video.protocol.startsWith("m3u8");
+  const mediaProps = {
+    ref: videoRef,
+    src: selected.video.url,
+    playsInline: true,
+    preload: "auto" as const,
+    "aria-label": "Reprodutor de vídeo",
+    onTimeUpdate: syncAudio,
+    onPlay: syncAudio,
+    onPlaying: syncAudio,
+    onPause: syncAudio,
+    onSeeked: syncAudio,
+    onVolumeChange: syncAudio,
+    onRateChange: syncAudio,
+    onWaiting: () => audioRef.current?.pause(),
+    onError: () => setFailed(true),
+  };
+  const children = subtitle ? <track src={subtitle} srcLang="pt-BR" label="Português" kind="captions" default /> : null;
+
+  const goBack = () => {
+    if (window.history.length > 1) router.back();
+    else router.push("/");
+  };
+
+  const iconButton =
+    "pointer-events-auto inline-flex size-10 shrink-0 items-center justify-center text-white transition-colors hover:bg-white/15 focus-visible:bg-white/15 data-[hidden]:hidden data-[availability=unsupported]:hidden";
+  const trackClass = "absolute inset-x-0 h-1 bg-white/30 group-data-[interactive]:h-1.5";
+
   return (
-    <div className="flex h-screen flex-col bg-black">
-      <div className="flex shrink-0 justify-end border-b border-white/10 bg-[#111114] px-4 py-3">
-        <label className="flex items-center gap-2 text-sm text-stone-300">
-          Qualidade
-          <select
-            className="w-32 rounded-lg border border-white/15 bg-[#1a1a20] px-3 py-2 text-sm text-white"
-            value={selected.id}
-            onChange={(event) => {
-              const video = videoRef.current;
-              if (video) resume.current = { time: video.currentTime, paused: video.paused };
-              setSelectedId(event.target.value);
-            }}
-          >
-            {qualities.map((quality) => (
-              <option key={quality.id} value={quality.id}>
-                {quality.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {failed && (
-        <div role="alert" className="m-4 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-stone-100">
-          <p className="font-semibold">Não foi possível reproduzir esta qualidade</p>
-          <p className="mt-1 text-sm text-stone-300">Selecione outra qualidade ou tente novamente.</p>
-          <button
-            type="button"
-            className="mt-3 text-sm font-semibold text-red-300 hover:text-red-200"
-            onClick={() => setRetry((value) => value + 1)}
-          >
-            Tentar novamente
-          </button>
-        </div>
-      )}
-      <div className="flex min-h-0 flex-1 items-center">
-        <video
-          ref={videoRef}
-          controls
-          className="max-h-full w-full"
-          aria-label="Reprodutor de vídeo"
-          onTimeUpdate={syncAudio}
-          onPlay={syncAudio}
-          onPlaying={syncAudio}
-          onPause={syncAudio}
-          onSeeked={syncAudio}
-          onVolumeChange={syncAudio}
-          onRateChange={syncAudio}
-          onWaiting={() => audioRef.current?.pause()}
-          onError={() => setFailed(true)}
-        >
-          {subtitle && <track src={subtitle} srcLang="pt-BR" label="Português" kind="captions" default />}
-        </video>
-        <audio ref={audioRef} aria-hidden="true" className="hidden" onLoadedMetadata={syncAudio} onError={() => setFailed(true)} />
-      </div>
+    <div className="fixed inset-0 bg-black">
+      <VideoPlayer title={title}>
+        <Container className="relative size-full overflow-hidden bg-black text-white">
+          {isHls ? (
+            <HlsJsVideo key={mediaKey} {...mediaProps} className="absolute inset-0 size-full object-contain">
+              {children}
+            </HlsJsVideo>
+          ) : (
+            <Video key={mediaKey} {...mediaProps} className="absolute inset-0 size-full object-contain">
+              {children}
+            </Video>
+          )}
+          {storyboard && <SeekThumbnails key={videoId} storyboard={storyboard} />}
+          <GoogleCast src={castSource} title={title} />
+          <PlayButton
+            className="absolute inset-0 cursor-pointer"
+            render={(props, state) => (
+              <button {...props} type="button">
+                {state.paused && (
+                  <span className="absolute left-1/2 top-1/2 flex size-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/60">
+                    <Play size={30} fill="currentColor" aria-hidden />
+                  </span>
+                )}
+              </button>
+            )}
+          />
+          <Controls.Root>
+            <Controls.Content className="pointer-events-none absolute inset-0 flex flex-col justify-between opacity-0 transition-opacity data-[visible]:opacity-100 [&:has(:focus-visible)]:opacity-100">
+              <div className="flex items-center gap-1 bg-gradient-to-b from-black/70 to-transparent px-2 pb-6 pt-2">
+                <button type="button" onClick={goBack} aria-label="Voltar" className={iconButton}>
+                  <ArrowLeft size={22} aria-hidden />
+                </button>
+                <p className="min-w-0 truncate px-2 text-base font-semibold">{title}</p>
+              </div>
+              <div className="bg-gradient-to-t from-black/80 to-transparent px-2 pb-1 pt-8">
+                <TimeSlider.Root className="group pointer-events-auto relative mx-2 flex h-5 cursor-pointer items-center">
+                  <TimeSlider.Track className={trackClass}>
+                    <TimeSlider.Buffer className="absolute left-0 top-0 h-full bg-white/30" style={{ width: "var(--media-slider-buffer)" }} />
+                    <TimeSlider.Fill className="absolute left-0 top-0 h-full bg-white" style={{ width: "var(--media-slider-fill)" }} />
+                  </TimeSlider.Track>
+                  <Slider.Thumbnail.Root className="pointer-events-none absolute bottom-full mb-3 -translate-x-1/2 overflow-hidden opacity-0 group-data-[pointing]:opacity-100 data-[hidden]:hidden" style={{ left: "var(--media-slider-pointer)" }}>
+                    <Slider.Thumbnail.Image className="block" />
+                  </Slider.Thumbnail.Root>
+                  <TimeSlider.Preview className="pointer-events-none absolute bottom-full mb-1 -translate-x-1/2 bg-black/80 px-1.5 py-0.5 text-xs opacity-0 group-data-[pointing]:opacity-100" style={{ left: "var(--media-slider-pointer)" }}>
+                    <TimeSlider.Value type="pointer" />
+                  </TimeSlider.Preview>
+                </TimeSlider.Root>
+                <div className="flex items-center gap-1">
+                  <PlayButton
+                    className={iconButton}
+                    render={(props, state) => (
+                      <button {...props} type="button">
+                        {state.paused ? <Play size={22} fill="currentColor" aria-hidden /> : <Pause size={22} fill="currentColor" aria-hidden />}
+                      </button>
+                    )}
+                  />
+                  <MuteButton
+                    className={iconButton}
+                    render={(props, state) => (
+                      <button {...props} type="button">
+                        {state.muted || state.volumeLevel === "off" ? <VolumeX size={22} aria-hidden /> : <Volume2 size={22} aria-hidden />}
+                      </button>
+                    )}
+                  />
+                  <VolumeSlider.Root className="group pointer-events-auto relative hidden h-5 w-20 cursor-pointer items-center sm:flex">
+                    <VolumeSlider.Track className="absolute inset-x-0 h-1 bg-white/30">
+                      <VolumeSlider.Fill className="absolute left-0 top-0 h-full bg-white" style={{ width: "var(--media-slider-fill)" }} />
+                    </VolumeSlider.Track>
+                  </VolumeSlider.Root>
+                  <Time.Group className="pointer-events-none ml-2 flex items-center gap-1 text-sm tabular-nums">
+                    <Time.Value type="current" />
+                    <Time.Separator />
+                    <Time.Value type="duration" />
+                  </Time.Group>
+                  <div className="flex-1" />
+                  <div className="pointer-events-auto relative">
+                    <button
+                      type="button"
+                      aria-haspopup="menu"
+                      aria-expanded={menuOpen}
+                      aria-label={`Qualidade, ${selected.label}`}
+                      onClick={() => setMenuOpen((open) => !open)}
+                      className="inline-flex h-10 items-center gap-2 px-3 text-sm font-semibold hover:bg-white/15"
+                    >
+                      <Settings2 size={20} aria-hidden />
+                      {selected.label}
+                    </button>
+                    {menuOpen && (
+                      <div role="menu" aria-label="Qualidade" className="absolute bottom-full right-0 mb-1 max-h-[60vh] min-w-36 overflow-auto bg-black/90 py-1">
+                        {qualities.map((quality) => (
+                          <button
+                            key={quality.id}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={quality.id === selected.id}
+                            onClick={() => {
+                              const video = videoRef.current;
+                              if (video) resume.current = { time: video.currentTime, paused: video.paused };
+                              setSelectedId(quality.id);
+                              setMenuOpen(false);
+                            }}
+                            className="flex h-10 w-full items-center justify-between gap-4 px-4 text-left text-sm hover:bg-white/15"
+                          >
+                            {quality.label}
+                            {quality.id === selected.id && <Check size={16} aria-hidden />}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <CastButton
+                    className={iconButton}
+                    render={(props, state) => (
+                      <button {...props} type="button" aria-label={state.connection === "connected" ? "Parar transmissão" : "Transmitir"}>
+                        <Cast size={22} fill={state.connection === "connected" ? "currentColor" : "none"} aria-hidden />
+                      </button>
+                    )}
+                  />
+                  <FullscreenButton
+                    className={iconButton}
+                    render={(props, state) => (
+                      <button {...props} type="button">
+                        {state.fullscreen ? <Minimize size={22} aria-hidden /> : <Maximize size={22} aria-hidden />}
+                      </button>
+                    )}
+                  />
+                </div>
+              </div>
+            </Controls.Content>
+          </Controls.Root>
+          {failed && (
+            <div role="alert" className="absolute inset-x-4 top-16 z-40 mx-auto max-w-md border border-red-500/30 bg-red-950/90 p-4 text-stone-100">
+              <p className="font-semibold">Não foi possível reproduzir esta qualidade</p>
+              <p className="mt-1 text-sm text-stone-300">Selecione outra qualidade ou tente novamente.</p>
+              <button
+                type="button"
+                className="mt-3 text-sm font-semibold text-red-300 hover:text-red-200"
+                onClick={() => setRetry((value) => value + 1)}
+              >
+                Tentar novamente
+              </button>
+            </div>
+          )}
+        </Container>
+      </VideoPlayer>
+      <audio ref={audioRef} aria-hidden="true" className="hidden" onLoadedMetadata={syncAudio} onError={() => setFailed(true)} />
     </div>
   );
 }
