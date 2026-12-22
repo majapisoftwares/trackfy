@@ -1113,13 +1113,6 @@ a {
     margin-inline: auto;
   }
 
-  .dashboard-main .hero-slider-nav,
-  .dashboard-wide .hero-slider-nav {
-    left: calc(var(--dashboard-sidebar-offset, 96px) + max(40px, (100vw - var(--dashboard-sidebar-offset, 96px) - 1440px) / 2));
-    right: max(40px, (100vw - var(--dashboard-sidebar-offset, 96px) - 1440px) / 2);
-    bottom: 39px;
-  }
-
   .dashboard-wide .content-stack {
     width: min(1440px, calc(100% - 80px));
     margin: 0 auto;
@@ -2573,84 +2566,6 @@ a {
 }
 
 
-.hero-slider-nav {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 48px;
-  background: transparent;
-  transform: translateY(108px);
-}
-
-@media (max-width: 768px) {
-  .hero-slider-nav {
-    min-height: 44px;
-    transform: translateY(72px);
-  }
-}
-
-.hero-nav-arrow {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: transparent;
-  border: 0;
-  color: #a1a1aa;
-  cursor: pointer;
-  transition: color 150ms ease, background-color 150ms ease;
-}
-
-.hero-nav-arrow:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.hero-slider-dots {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.hero-slider-dot {
-  position: relative;
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: #8f9097;
-  border: 0;
-  cursor: pointer;
-  padding: 0;
-  transition: transform 160ms ease, background-color 160ms ease;
-}
-
-.hero-slider-dot::after {
-  position: absolute;
-  inset: -10px;
-  content: "";
-}
-
-.hero-slider-dot.is-active {
-  background: #ffffff;
-  transform: scale(1.12);
-}
-
-.hero-slider-dot:hover {
-  background: #ffffff;
-}
-
-.hero-slider-dot:focus-visible {
-  outline: 2px solid #ffffff;
-  outline-offset: 5px;
-}
-
 .custom-lists-manager { margin: 32px 0 32px; border: 1px solid rgba(255,255,255,.1); border-radius: 14px; background: rgba(18,19,24,.72); padding: 20px; }
 .custom-lists-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
 .custom-lists-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 9px; }
@@ -2994,6 +2909,22 @@ a {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
   gap: 16px;
+}
+
+@media (min-width: 768px) {
+  #filmes-em-alta .media-row,
+  #series-em-alta .media-row {
+    display: flex;
+    overflow-x: auto;
+    padding-bottom: 8px;
+    scroll-snap-type: x proximity;
+  }
+
+  #filmes-em-alta .media-card,
+  #series-em-alta .media-card {
+    flex: 0 0 155px;
+    scroll-snap-align: start;
+  }
 }
 
 /* Trakt.tv compact card style */
@@ -5782,17 +5713,6 @@ a {
   .dashboard-main .hero-shell,
   .dashboard-wide .hero-shell {
     margin-bottom: 32px;
-  }
-
-  .dashboard-main .hero-slider-nav,
-  .dashboard-wide .hero-slider-nav {
-    left: 0;
-    right: 0;
-    bottom: 0;
-  }
-
-  .hero-slider-nav {
-    display: flex;
   }
 
   .content-section .section-head {
