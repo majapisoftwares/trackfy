@@ -3,7 +3,7 @@ export default function Loading() {
     <main className="home-loading" aria-label="Carregando catálogo">
       <div className="skeleton skeleton-hero" />
       <div className="container skeleton-stack">
-        {[1, 2, 3].map((section) => (
+        {[1, 2, 3, 4].map((section) => (
           <section key={section}>
             <div className="skeleton skeleton-heading" />
             <div className="skeleton-row">

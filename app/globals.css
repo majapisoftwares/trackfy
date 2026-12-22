@@ -2996,6 +2996,22 @@ a {
   gap: 16px;
 }
 
+@media (min-width: 768px) {
+  #filmes-em-alta .media-row,
+  #series-em-alta .media-row {
+    display: flex;
+    overflow-x: auto;
+    padding-bottom: 8px;
+    scroll-snap-type: x proximity;
+  }
+
+  #filmes-em-alta .media-card,
+  #series-em-alta .media-card {
+    flex: 0 0 155px;
+    scroll-snap-align: start;
+  }
+}
+
 /* Trakt.tv compact card style */
 .trakt-card {
   position: relative;
