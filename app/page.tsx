@@ -131,7 +131,7 @@ export default async function Home() {
     safe(getTrendingAll(), [] as MediaItem[]),
     safe(getPopularMovies(), [] as MediaItem[]),
     safe(getPopularTVShows(), [] as MediaItem[]),
-    safe(getPopularAnime(), [] as MediaItem[]),
+    user ? safe(getPopularAnime(), [] as MediaItem[]) : Promise.resolve([] as MediaItem[]),
     user ? Promise.resolve([] as MediaItem[]) : safe(getTrendingMovies(), [] as MediaItem[]),
     user ? Promise.resolve([] as MediaItem[]) : safe(getTrendingTVShows(), [] as MediaItem[]),
   ]);
@@ -163,10 +163,9 @@ export default async function Home() {
             <>
               {trendingMovies.length > 0 && <MixedContentSection id="filmes-em-alta" title="Filmes em alta" subtitle="Filmes em destaque hoje" mediaItems={trendingMovies} showAll={false} emptyMessage="Filmes em alta indisponíveis no momento." emptyAction={{ href: "/filmes/populares", label: "Explorar filmes" }} />}
               {trendingTVShows.length > 0 && <MixedContentSection id="series-em-alta" title="Séries em Alta" subtitle="Séries em destaque hoje" mediaItems={trendingTVShows} showAll={false} emptyMessage="Séries em alta indisponíveis no momento." emptyAction={{ href: "/series/populares", label: "Explorar séries" }} />}
-              <MixedContentSection id="descubra-seu-proximo-favorito" title="Descubra seu próximo favorito" subtitle="Sugestões gerais para você explorar." mediaItems={distinctMedia(discoveryMedia, new Set())} showAll={false} emptyMessage="Ainda não há sugestões disponíveis no momento." emptyAction={{ href: "/populares", label: "Explorar populares" }} mediaLabel="Sugestões gerais" />
             </>
           )}
-          <DiscoverySection movies={popularMovies.slice(0, 8)} series={popularTVShows.slice(0, 8)} anime={popularAnime.slice(0, 8)} />
+          {user && <DiscoverySection movies={popularMovies.slice(0, 8)} series={popularTVShows.slice(0, 8)} anime={popularAnime.slice(0, 8)} />}
         </div>
       </DashboardShell>
       <Footer />
