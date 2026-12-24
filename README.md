@@ -72,6 +72,31 @@ npm run db:up      # inicia o MongoDB via Docker
 npm run db:down    # para o MongoDB via Docker
 ```
 
+## Testar o streaming com vídeo público
+
+No PC que vai executar o app, tenha Git, Node.js 22 LTS ou superior e acesso ao MongoDB configurado no projeto. No Linux/macOS, também é necessário Python 3.11+ como `python3`; no Windows o executável do yt-dlp já inclui Python. O `npm ci` baixa o yt-dlp automaticamente. Não é necessário instalar FFmpeg para este teste: o player reproduz os formatos e o áudio separado diretamente.
+
+Com seu trabalho local salvo, atualize o branch do streaming:
+
+```bash
+git fetch origin
+git switch majapi/5984c1b5
+git pull --ff-only origin majapi/5984c1b5
+```
+
+Se as dependências ainda não estiverem instaladas para o lockfile atual, rode `npm ci`. Mantenha suas configurações no `.env.local`, incluindo `MONGODB_URI` e `MONGODB_DB=trackfy`. O seed lê os mesmos arquivos de ambiente do `next dev`; ele não precisa de chave TMDB.
+
+```bash
+npm run seed:public-video
+npm run dev
+```
+
+Abra **http://localhost:3000/assistir/747261636b66797075620003** e clique em Play para assistir a **Big Buck Bunny**, vídeo público da Blender no YouTube (`aqz-KE-bpKQ`). A URL também é impressa pelo seed. Não é necessário entrar na conta Trackfy nem importar `youtube-cookies.txt`.
+
+O seed só insere documentos em `channels`, `videos` e `movies`, sem atualizar, apagar ou criar índices. Pode rodar novamente: os mesmos IDs não são duplicados. Se houver conflito com um ID ou índice existente, ele para e preserva os registros; uma execução interrompida pode deixar parte dos três registros novos, e a próxima continua de onde parou. O filme é inserido por último.
+
+O vídeo depende da disponibilidade do YouTube e do acesso de rede do PC. Se o player mostrar vídeo indisponível, confira a saída do `npm run dev` e a versão do yt-dlp. Um vídeo público não precisa de cookies de login, mas o YouTube pode exigir verificação em algumas redes; não use as credenciais da conta Trackfy para contornar isso.
+
 ## API
 
 As rotas de acompanhamento, autenticação e integração com o catálogo ficam em `app/api`. A documentação dos endpoints e detalhes da persistência estão em [BACKEND.md](BACKEND.md).
