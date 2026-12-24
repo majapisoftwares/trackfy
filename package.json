@@ -8,19 +8,28 @@
     "start": "next start",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
+    "seed:public-video": "node scripts/seed-public-video.cjs",
+    "test:seed": "node --test tests/seed-public-video.test.cjs",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/playback.test.cjs tests/youtube-scan.test.cjs tests/cookie-rotation.test.cjs tests/seed-public-video.test.cjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.101.4",
     "@vercel/functions": "^3.7.6",
+    "@videojs/google-cast": "^10.10.0",
+    "@videojs/hlsjs-video": "^10.10.0",
+    "@videojs/react": "^10.10.0",
+    "hls.js": "^1.7.3",
     "lucide-react": "1.27.0",
     "mongodb": "^6.21.0",
     "motion": "^13.2.0",
     "next": "16.2.12",
     "pino": "^10.3.1",
+    "playwright": "^1.64.0",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "youtube-dl-exec": "^3.1.20"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.3",

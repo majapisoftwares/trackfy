@@ -8,6 +8,7 @@ export type SessionPayload = {
     id: string;
     email: string;
     nickname: string | null;
+    isAdmin?: boolean;
     rank: UserRank;
   } | null;
 };

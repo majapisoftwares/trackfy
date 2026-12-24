@@ -27,7 +27,13 @@ export async function GET(request: NextRequest) {
 
     return jsonNoStore({
       user: user
-        ? { id: user.id, email: user.email, nickname: user.nickname, rank }
+        ? {
+            id: user.id,
+            email: user.email,
+            nickname: user.nickname,
+            isAdmin: user.isAdmin,
+            rank,
+          }
         : null,
     });
   } catch (error) {

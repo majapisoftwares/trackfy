@@ -18,28 +18,30 @@ export class TMDBError extends Error {
   }
 }
 
-function getAccessToken(): string {
+function getCredentials(): { headers: Record<string, string>; apiKey?: string } {
   const token = process.env.TMDB_ACCESS_TOKEN?.trim();
-  if (!token) {
-    throw new TMDBError(
-      "A integração com o catálogo não está configurada no servidor.",
-    );
-  }
-  return token;
+  if (token) return { headers: { Authorization: `Bearer ${token}` } };
+  const apiKey = process.env.TMDB_API_KEY?.trim();
+  if (apiKey) return { headers: {}, apiKey };
+  throw new TMDBError(
+    "A integração com o catálogo não está configurada no servidor.",
+  );
 }
 
 export async function tmdbFetch<T>(
   endpoint: string,
   options: TMDBRequestOptions = {},
 ): Promise<T> {
+  const credentials = getCredentials();
   const query = new URLSearchParams({ language: "pt-BR" });
+  if (credentials.apiKey) query.set("api_key", credentials.apiKey);
   for (const [key, value] of Object.entries(options.query ?? {})) {
     if (value !== undefined) query.set(key, String(value));
   }
 
   const response = await fetch(`${TMDB_BASE_URL}${endpoint}?${query}`, {
     headers: {
-      Authorization: `Bearer ${getAccessToken()}`,
+      ...credentials.headers,
       Accept: "application/json",
     },
     cache: options.cache,

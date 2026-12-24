@@ -11,6 +11,9 @@ const contentSecurityPolicy = [
   `script-src 'self' 'unsafe-inline'${isProduction ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
+  // hls.js plays through MediaSource blob URLs and may run its demuxer in a blob worker.
+  "media-src 'self' blob:",
+  "worker-src 'self' blob:",
   "connect-src 'self' https://api.jikan.moe",
   "frame-src https://www.youtube-nocookie.com",
   ...(isProduction ? ["upgrade-insecure-requests"] : []),
@@ -18,6 +21,8 @@ const contentSecurityPolicy = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Both resolve executables (yt-dlp, Chromium) relative to their install folders.
+  serverExternalPackages: ["youtube-dl-exec", "playwright"],
   async headers() {
     return [
       {

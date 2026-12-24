@@ -15,6 +15,7 @@ type UserDocument = {
   nickname?: string;
   passwordHash: string;
   ownerId: string;
+  role?: "admin";
   createdAt: Date;
   updatedAt: Date;
 };
@@ -31,6 +32,7 @@ export type AuthUser = {
   email: string;
   nickname: string | null;
   ownerId: string;
+  isAdmin: boolean;
   createdAt: string;
 };
 
@@ -58,11 +60,31 @@ async function getAuthCollections(): Promise<{
       sessions.createIndex({ tokenHash: 1 }, { unique: true }),
       sessions.createIndex({ userId: 1 }),
       sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
-    ]);
+    ]).then(() => seedDevelopmentAdmin(users));
   }
 
   await global._trackfyAuthIndexesPromise;
   return { users, sessions };
+}
+
+// Development databases start without accounts; the configured administrator
+// is created once and never overwritten when the variables change.
+async function seedDevelopmentAdmin(users: Collection<UserDocument>) {
+  const email = process.env.DEVELOPMENT_ADMIN_EMAIL?.trim();
+  const password = process.env.DEVELOPMENT_ADMIN_PASSWORD;
+  if (process.env.NODE_ENV === "production" || !email || !password) return;
+  const normalizedEmail = email.toLowerCase();
+  if (await users.countDocuments({ normalizedEmail })) return;
+  const now = new Date();
+  await users.insertOne({
+    email,
+    normalizedEmail,
+    passwordHash: await hashPassword(password),
+    ownerId: randomUUID(),
+    role: "admin",
+    createdAt: now,
+    updatedAt: now,
+  });
 }
 
 function toAuthUser(
@@ -73,6 +95,7 @@ function toAuthUser(
     email: document.email,
     nickname: document.nickname?.trim() || null,
     ownerId: document.ownerId,
+    isAdmin: document.role === "admin",
     createdAt: document.createdAt.toISOString(),
   };
 }
