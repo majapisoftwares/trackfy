@@ -6,7 +6,6 @@ import { MediaRow } from "./media-row";
 type MixedContentSectionProps = {
   id?: string;
   title: string;
-  subtitle: string;
   mediaItems: MediaItem[];
   href?: string;
   showAll?: boolean;
@@ -19,7 +18,6 @@ type MixedContentSectionProps = {
 export function MixedContentSection({
   id,
   title,
-  subtitle,
   mediaItems,
   href,
   showAll = true,
@@ -34,7 +32,6 @@ export function MixedContentSection({
       <div className="section-head">
         <div>
           <h2 className="section-title">{title}</h2>
-          <p className="section-subtitle">{subtitle}</p>
         </div>
         {showAll && href && (
           <Link className="section-link" href={href}>

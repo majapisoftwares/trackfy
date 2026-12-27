@@ -160,7 +160,7 @@ export function EpisodeDrawer({
 
         {/* Ratings & Details Metadata Block */}
         <div className="flex flex-col items-center gap-2 text-center text-xs text-stone-300">
-          {/* Row 1: TMDB % | IMDb score */}
+          {/* Row 1: TMDB rating */}
           <div className="flex items-center justify-center gap-2.5 font-medium text-stone-200">
             <div className="flex items-center gap-1">
               <Star size={14} className="fill-amber-400 text-amber-400" />
@@ -168,9 +168,7 @@ export function EpisodeDrawer({
             </div>
             <span className="text-stone-600">|</span>
             <div className="flex items-center gap-1.5">
-              <span className="rounded bg-[#f5c518] px-1 py-0.5 text-[10px] font-black text-black leading-none">
-                IMDb
-              </span>
+              <Image src="/assets/tmdb-logo.svg" alt="TMDB" width={36} height={16} />
               <span className="font-semibold">{voteAverage > 0 ? voteAverage.toFixed(1) : "N/A"}</span>
             </div>
           </div>

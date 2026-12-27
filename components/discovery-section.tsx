@@ -28,7 +28,6 @@ export function DiscoverySection({
       <div className="section-head discovery-head">
         <div>
           <h2 className="section-title">Em alta</h2>
-          <p className="section-subtitle">Encontre o que está em destaque agora</p>
         </div>
         <div className="discovery-tabs" role="tablist" aria-label="Categorias em alta">
           {tabs.map((tab) => (

@@ -150,7 +150,7 @@ export function EpisodeDetail({
               <Rating value={episode.audienceScore} />
               <i />
               <span>
-                <b className="imdb">IMDb</b> {episode.voteAverage.toFixed(1)}
+                <Image src="/assets/tmdb-logo.svg" alt="TMDB" width={36} height={16} /> {episode.voteAverage.toFixed(1)}
               </span>
               {canRate && isAuthenticated && (
                 <>

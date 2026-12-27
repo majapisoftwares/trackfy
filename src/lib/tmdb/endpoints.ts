@@ -674,6 +674,25 @@ export async function getPopularTVShowsPage(
   };
 }
 
+export async function getTrendingAnime(): Promise<MediaItem[]> {
+  const pages = await Promise.all(
+    [1, 2, 3, 4, 5].map((page) =>
+      tmdbFetch<TMDBListResponse<TMDBTVShow>>("/trending/tv/week", {
+        query: { page },
+        revalidate: CACHE.trending,
+      }),
+    ),
+  );
+  const candidates = pages.flatMap(({ results }) => results)
+    .filter((show) =>
+      show.original_language === "ja" &&
+      show.genre_ids?.includes(16) &&
+      !show.adult,
+    )
+    .map(mapTVShow);
+  return filterAllowedMedia(candidates);
+}
+
 export async function getPopularAnime(): Promise<MediaItem[]> {
   const filters = {
     with_genres: 16,

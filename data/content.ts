@@ -19,7 +19,6 @@ export const mockContent: ContentDetails = {
   year: 2022,
   status: "Lançando",
   audienceScore: 83,
-  imdbRating: 8.1,
   posterUrl: "/assets/content-poster.png",
   backdropUrl: "/assets/content-backdrop.png",
   genres: ["Drama", "Fantasia", "Ação"],

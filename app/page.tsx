@@ -15,7 +15,7 @@ import { cookies } from "next/headers";
 import { connection } from "next/server";
 import {
   getMovieDetails,
-  getPopularAnime,
+  getTrendingAnime,
   getPopularMovies,
   getPopularTVShows,
   getRecommendations,
@@ -129,7 +129,7 @@ export default async function Home() {
     safe(getTrendingAll(), [] as MediaItem[]),
     safe(getPopularMovies(), [] as MediaItem[]),
     safe(getPopularTVShows(), [] as MediaItem[]),
-    safe(getPopularAnime(), [] as MediaItem[]),
+    safe(getTrendingAnime(), [] as MediaItem[]),
   ]);
   const discoveryMedia = [...popularMovies, ...popularTVShows, ...popularAnime, ...trending];
   const personalized = user
@@ -152,14 +152,12 @@ export default async function Home() {
           {personalized ? (
             <>
               <ContinueFromSection episodeItems={personalized.continueWatching} />
-              <MixedContentSection id="minha-lista" title="Minha lista" subtitle="Conteúdos que você salvou para consumir depois" mediaItems={personalized.myList} href="/minha-lista" emptyMessage="Sua lista está vazia. Salve filmes, séries ou animes para encontrá-los aqui." emptyAction={{ href: "/populares", label: "Explorar conteúdos" }} />
-              <MixedContentSection id="descubra-seu-proximo-favorito" title="Descubra seu próximo favorito" subtitle={personalized.hasPersonalizedRecommendations ? "Recomendações selecionadas com base nos seus interesses." : "Sugestões gerais para você explorar."} mediaItems={personalized.recommendations} showAll={false} emptyMessage="Ainda não há sugestões disponíveis no momento." emptyAction={{ href: "/populares", label: "Explorar populares" }} mediaLabel={personalized.hasPersonalizedRecommendations ? undefined : "Sugestões gerais"} />
+              <MixedContentSection id="minha-lista" title="Minha lista" mediaItems={personalized.myList} href="/minha-lista" emptyMessage="Sua lista está vazia. Salve filmes, séries ou animes para encontrá-los aqui." emptyAction={{ href: "/populares", label: "Explorar conteúdos" }} />
+              <MixedContentSection id="descubra-seu-proximo-favorito" title="Descubra seu próximo favorito" mediaItems={personalized.recommendations} showAll={false} emptyMessage="Ainda não há sugestões disponíveis no momento." emptyAction={{ href: "/populares", label: "Explorar populares" }} />
             </>
           ) : (
             <>
-              <ContinueFromSection episodeItems={[]} />
-              <MixedContentSection id="minha-lista" title="Minha lista" subtitle="Conteúdos que você salvou para consumir depois" mediaItems={[]} href="/login" emptyMessage="Entre para salvar filmes, séries e animes na sua lista." emptyAction={{ href: "/login", label: "Entrar" }} />
-              <MixedContentSection id="descubra-seu-proximo-favorito" title="Descubra seu próximo favorito" subtitle="Sugestões gerais para você explorar." mediaItems={distinctMedia(discoveryMedia, new Set())} showAll={false} emptyMessage="Ainda não há sugestões disponíveis no momento." emptyAction={{ href: "/populares", label: "Explorar populares" }} mediaLabel="Sugestões gerais" />
+              <MixedContentSection id="descubra-seu-proximo-favorito" title="Descubra seu próximo favorito" mediaItems={distinctMedia(discoveryMedia, new Set())} showAll={false} emptyMessage="Ainda não há sugestões disponíveis no momento." emptyAction={{ href: "/populares", label: "Explorar populares" }} />
             </>
           )}
           <DiscoverySection movies={popularMovies.slice(0, 8)} series={popularTVShows.slice(0, 8)} anime={popularAnime.slice(0, 8)} />

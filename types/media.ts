@@ -47,7 +47,6 @@ export type ContentDetails = {
   year: number;
   status: string;
   audienceScore: number;
-  imdbRating: number;
   posterUrl: string;
   backdropUrl: string;
   genres: string[];

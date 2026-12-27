@@ -32,7 +32,6 @@ export function ContinueFromSection({
       <div className="section-head">
         <div>
           <h2 className="section-title">Continue de onde parou</h2>
-          <p className="section-subtitle">Retome suas séries e animes em andamento</p>
         </div>
         {hasItems && <Link className="section-link" href="/episodios-para-assistir">Ver episódios <ChevronRight aria-hidden="true" size={20} /></Link>}
       </div>
@@ -40,7 +39,6 @@ export function ContinueFromSection({
       {hasItems ? (
         <div className="mixed-section-content">
           <div className="mixed-section-group">
-            <h3 className="section-group-label">Séries e animes</h3>
             <div className="trakt-row trakt-row--horizontal">
               {visibleEpisodes.map((item) => (
                 <EpisodeCard

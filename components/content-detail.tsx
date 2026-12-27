@@ -26,7 +26,6 @@ import { TrailerButton } from "./trailer-button";
 import { Rating } from "./rating";
 import { CommunityRating } from "./community-rating";
 import { DropdownMenu } from "./interior/dropdown";
-import { FixedBackdrop } from "./fixed-backdrop";
 import { useEpisodeDrawer } from "@/components/episode-drawer-context";
 import { CustomListPicker } from "./custom-list-picker";
 
@@ -173,7 +172,7 @@ export function ContentDetail({
   const archived = entry?.archived ?? false;
   const inList = entry?.inList ?? false;
   const rating = entry?.rating ?? 0;
-  const castItems = useMemo(() => content.cast.slice(0, 10), [content.cast]);
+  const castItems = content.cast;
   const castRowRef = useRef<HTMLDivElement>(null);
   const [castScroll, setCastScroll] = useState({
     canGoBack: false,
@@ -332,17 +331,14 @@ export function ContentDetail({
 
   return (
     <>
-      <FixedBackdrop
-        backdropUrl={content.backdropUrl}
-        activeId={content.id}
-        className="detail-page-backdrop"
-      />
-
       {/* ── Hero ── */}
       <section
         className={`detail-hero detail-mobile-detail detail-hero-${content.mediaType}`}
         style={{ "--detail-backdrop": `url(${content.backdropUrl})` } as React.CSSProperties}
       >
+        <div className="detail-cinematic-art" aria-hidden="true">
+          <Image src={content.backdropUrl} alt="" fill sizes="100vw" priority />
+        </div>
         <div className="container detail-hero-content">
 
           <div className="detail-mobile-art" aria-hidden="true">
@@ -355,6 +351,32 @@ export function ContentDetail({
             />
           </div>
 
+          <div className="detail-poster-column">
+            <div className="detail-cinematic-poster">
+              <Image src={content.posterUrl} alt={`Pôster de ${content.title}`} fill sizes="(max-width: 900px) 150px, 200px" />
+            </div>
+            {canRate && isAuthenticated && (
+              <div className="detail-personal-rating">
+                <span className="detail-personal-rating-label">Sua avaliação</span>
+                <div className="detail-personal-stars" role="group" aria-label="Sua avaliação" onMouseLeave={() => setHoveredRating(0)}>
+                  {[1, 2, 3, 4, 5].map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={value <= (hoveredRating || rating) ? "active" : ""}
+                      aria-label={`${value} ${value === 1 ? "estrela" : "estrelas"}`}
+                      aria-pressed={rating === value}
+                      onClick={() => update({ rating: value })}
+                      onFocus={() => setHoveredRating(value)}
+                      onBlur={() => setHoveredRating(0)}
+                      onMouseEnter={() => setHoveredRating(value)}
+                    ><Star size={22} /></button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Left: copy */}
           <div className="detail-copy">
             <h1>{content.title}</h1>
@@ -362,13 +384,11 @@ export function ContentDetail({
             <div className="detail-ratings">
               <Rating value={content.audienceScore} icon="star" />
               <i />
-              <span><b className="imdb">IMDb</b> {content.imdbRating.toFixed(1)}</span>
-              <i />
-              <CommunityRating
-                mediaType={content.mediaType}
-                mediaId={content.id}
-                imdbRating={content.imdbRating}
-              />
+              <span className="detail-tmdb-rating" aria-label={`TMDB: ${content.audienceScore.toFixed(1)} de 10`}>
+                <Image src="/assets/tmdb-logo.svg" alt="TMDB" width={36} height={16} />
+                <strong>{content.audienceScore.toFixed(1)}</strong>
+              </span>
+              <CommunityRating mediaType={content.mediaType} mediaId={content.id} />
               <i />
               <span>{content.year}</span>
               <i />
@@ -377,31 +397,7 @@ export function ContentDetail({
 
             <div className="detail-tags-rate">
               <div className="genre-tags">{content.genres.map((genre) => <span key={genre}>{genre}</span>)}</div>
-              {canRate && isAuthenticated && (
-                <>
-                  <span className="rate-label">Avaliar</span>
-                  <span className="rate-stars" aria-label="Avaliar conteúdo" onMouseLeave={() => setHoveredRating(0)}>
-                    {[1, 2, 3, 4, 5].map((value) => {
-                      const active = value <= (hoveredRating || rating);
-                      return (
-                        <button
-                          className={active ? "active" : ""}
-                          key={value}
-                          type="button"
-                          aria-label={`Avaliar com ${value} ${value === 1 ? "estrela" : "estrelas"}`}
-                          aria-pressed={rating === value}
-                          onClick={() => update({ rating: value, inList: !watched })}
-                          onFocus={() => setHoveredRating(value)}
-                          onBlur={() => setHoveredRating(0)}
-                          onMouseEnter={() => setHoveredRating(value)}
-                        >
-                          <Star size={17} />
-                        </button>
-                      );
-                    })}
-                  </span>
-                </>
-              )}
+
             </div>
 
             <p className="detail-tagline">{content.tagline}</p>

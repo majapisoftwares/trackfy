@@ -88,7 +88,7 @@ function mapCast(credits: TMDBCredits | undefined): ContentDetails["cast"] {
   return (credits?.cast ?? [])
     .filter((person) => person.profile_path)
     .sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
-    .slice(0, 12)
+    .slice(0, 24)
     .map((person) => ({
       id: person.id,
       name: person.name,
@@ -108,7 +108,7 @@ function mapAggregateCast(
         (a.order ?? 999) - (b.order ?? 999) ||
         b.total_episode_count - a.total_episode_count,
     )
-    .slice(0, 12)
+    .slice(0, 24)
     .map((person) => {
       const primaryRole = [...person.roles].sort(
         (a, b) => b.episode_count - a.episode_count,
@@ -214,7 +214,6 @@ export async function getTMDBContentPage(
         year: Number.parseInt(details.release_date?.slice(0, 4) || "0", 10),
         status: translateStatus(details.status),
         audienceScore: details.vote_average ?? 0,
-        imdbRating: details.vote_average ?? 0,
         posterUrl:
           getTMDBImageUrl(details.poster_path, "w500") ?? POSTER_FALLBACK,
         backdropUrl:
@@ -236,7 +235,7 @@ export async function getTMDBContentPage(
         cast: mapCast(details.credits),
         seasons: [],
       },
-      recommendations: recommendations.slice(0, 5),
+      recommendations: recommendations.slice(0, 8),
     };
   }
 
@@ -268,7 +267,6 @@ export async function getTMDBContentPage(
       year: Number.parseInt(details.first_air_date?.slice(0, 4) || "0", 10),
       status: translateStatus(details.status),
       audienceScore: details.vote_average ?? 0,
-      imdbRating: details.vote_average ?? 0,
       posterUrl:
         getTMDBImageUrl(details.poster_path, "w500") ?? POSTER_FALLBACK,
       backdropUrl:
@@ -301,6 +299,6 @@ export async function getTMDBContentPage(
         };
       }),
     },
-    recommendations: recommendations.slice(0, 5),
+    recommendations: recommendations.slice(0, 8),
   };
 }

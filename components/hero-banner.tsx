@@ -9,7 +9,6 @@ import { AnimatePresence, motion } from "motion/react";
 import { getTMDBImageUrl } from "@/src/lib/tmdb/image";
 import { useTracking } from "@/src/lib/tracking/client";
 import { useAuthSession } from "@/src/lib/auth/client";
-import { FixedBackdrop } from "@/components/fixed-backdrop";
 import type { MediaItem } from "@/src/lib/tmdb/types";
 import { CustomListPicker } from "./custom-list-picker";
 
@@ -139,7 +138,10 @@ export function HeroBanner({
     return [];
   }, [items, item, initialItem]);
 
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(() => {
+    const index = initialItem ? allItems.findIndex((candidate) => candidate.id === initialItem.id && candidate.mediaType === initialItem.mediaType) : -1;
+    return Math.max(index, 0);
+  });
   const [isPaused, setIsPaused] = useState(false);
 
   const currentItem = allItems[activeIndex] ?? allItems[0] ?? null;
@@ -175,13 +177,12 @@ export function HeroBanner({
   const year =
     currentItem.year ||
     (releaseDate ? new Date(releaseDate).getFullYear() : null);
+
   const genreIds = currentItem.genreIds || (rawItem.genre_ids as number[]) || [];
+  const genres = getGenreNames(genreIds);
+  const typeLabel = mediaType === "movie" ? "Filme" : "Série";
 
   const backdropUrl = backdropPath ? getTMDBImageUrl(backdropPath, "original") : null;
-  const genres = getGenreNames(genreIds);
-  const ratingPercent = Math.round(voteAverage * 10);
-  const imdbScore = voteAverage > 0 ? voteAverage.toFixed(1) : "—";
-  const typeLabel = mediaType === "movie" ? "Filme" : "Em andamento";
 
   // Preload next backdrop image for seamless transition
   const nextItem = allItems[(activeIndex + 1) % allItems.length];
@@ -201,13 +202,6 @@ export function HeroBanner({
 
   return (
     <>
-      {/* Fixed blurred backdrop layer that stays fixed as site scrolls */}
-      <FixedBackdrop
-        backdropUrl={backdropUrl}
-        activeId={currentItem.id}
-        backdropPosition={itemBackdropPosition}
-      />
-
       <div
         className={`hero-banner-root ${className}`.trim()}
         onMouseEnter={() => setIsPaused(true)}
@@ -216,6 +210,13 @@ export function HeroBanner({
         role="region"
         aria-label="Destaques cinematográficos"
       >
+      <div className="home-hero-art" aria-hidden="true">
+        <AnimatePresence initial={false}>
+          <motion.div key={`${mediaType}-${currentItem.id}`} className="home-hero-art-layer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.7 }}>
+            {backdropUrl && <Image src={backdropUrl} alt="" fill priority sizes="100vw" quality={90} style={{ objectFit: "cover", objectPosition: itemBackdropPosition || "center center" }} />}
+          </motion.div>
+        </AnimatePresence>
+      </div>
       {/* Hidden preload for next slide image */}
       {nextBackdropUrl && (
         <link rel="preload" as="image" href={nextBackdropUrl} />
@@ -232,22 +233,18 @@ export function HeroBanner({
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.4, ease: "easeOut" }}
           >
+            <p className="home-hero-eyebrow">Destaque da semana</p>
             <h1 className="hero-title" id="hero-title">
               {title}
             </h1>
 
             <div className="hero-meta-row" aria-label="Informações do conteúdo">
               {voteAverage > 0 && (
-                <span className="hero-score-badge">
-                  <Star size={14} className="fill-amber-400 text-amber-400" />
-                  <span>{ratingPercent}%</span>
+                <span className="hero-score-badge" aria-label={`Nota TMDB ${voteAverage.toFixed(1)} de 10`}>
+                  <Star size={14} fill="currentColor" />
+                  <span>{voteAverage.toFixed(1)}</span>
                 </span>
               )}
-
-              <span className="hero-imdb-badge">
-                <b className="imdb">IMDb</b>
-                <span>{imdbScore}</span>
-              </span>
 
               {year && (
                 <>
@@ -258,17 +255,8 @@ export function HeroBanner({
 
               <span className="hero-dot-divider" />
               <span>{typeLabel}</span>
+              {genres.length > 0 && <><span className="hero-dot-divider" /><span>{genres.join(" · ")}</span></>}
             </div>
-
-            {genres.length > 0 && (
-              <div className="hero-genres-row" aria-label="Gêneros">
-                {genres.map((genre) => (
-                  <span key={genre} className="hero-genre-pill">
-                    {genre}
-                  </span>
-                ))}
-              </div>
-            )}
 
             <p className="hero-description">
               {overview || "Sinopse indisponível para este título."}
