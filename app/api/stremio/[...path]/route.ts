@@ -2,6 +2,7 @@ import { ObjectId, type Filter } from "mongodb";
 import type { NextRequest } from "next/server";
 import { getVideoCatalog, type MovieDocument, type ShowDocument } from "@/src/lib/video/catalog";
 import { getPlaybackQualities } from "@/src/lib/video/playback-qualities";
+import { isStreamingOpen } from "@/src/lib/video/streaming-origin";
 import { getWatchInfo } from "@/src/lib/video/watch-info";
 
 export const runtime = "nodejs";
@@ -64,6 +65,8 @@ function publicOrigin(request: NextRequest) {
 }
 
 async function handle(request: NextRequest, parts: string[]) {
+  // Stremio has no Trackfy login, so it would show the closed catalog to anyone.
+  if (!isStreamingOpen()) return new Response(null, { status: 404, headers: HEADERS });
   if (parts.length === 1 && parts[0] === "manifest.json") return json(manifest);
   if (parts.length < 3 || parts.length > 4 || !parts[parts.length - 1].endsWith(".json"))
     return new Response(null, { status: 404, headers: HEADERS });

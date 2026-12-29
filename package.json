@@ -13,7 +13,7 @@
     "test:seed": "node --test tests/seed-public-video.test.cjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/playback.test.cjs tests/youtube-scan.test.cjs tests/cookie-rotation.test.cjs tests/seed-public-video.test.cjs tests/chunked-media.test.cjs tests/streaming-access.test.cjs tests/session-sync.test.cjs"
+    "test": "node --test tests/playback.test.cjs tests/youtube-scan.test.cjs tests/cookie-rotation.test.cjs tests/seed-public-video.test.cjs tests/chunked-media.test.cjs tests/streaming-access.test.cjs tests/session-sync.test.cjs tests/stremio-closed.test.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-ssm": "3.1199.0",
