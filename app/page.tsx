@@ -21,6 +21,8 @@ import {
   getRecommendations,
   getTVShowDetails,
   getTrendingAll,
+  getTrendingMovies,
+  getTrendingTVShows,
   selectFeaturedContent,
 } from "@/src/lib/tmdb/endpoints";
 
@@ -125,11 +127,13 @@ export default async function Home() {
   const cookieStore = await cookies();
   const authToken = cookieStore.get(AUTH_COOKIE_NAME)?.value;
   const user = authToken ? await findAuthUserBySessionToken(authToken) : null;
-  const [trending, popularMovies, popularTVShows, popularAnime] = await Promise.all([
+  const [trending, popularMovies, popularTVShows, popularAnime, trendingMovies, trendingTVShows] = await Promise.all([
     safe(getTrendingAll(), [] as MediaItem[]),
     safe(getPopularMovies(), [] as MediaItem[]),
     safe(getPopularTVShows(), [] as MediaItem[]),
-    safe(getPopularAnime(), [] as MediaItem[]),
+    user ? safe(getPopularAnime(), [] as MediaItem[]) : Promise.resolve([] as MediaItem[]),
+    user ? Promise.resolve([] as MediaItem[]) : safe(getTrendingMovies(), [] as MediaItem[]),
+    user ? Promise.resolve([] as MediaItem[]) : safe(getTrendingTVShows(), [] as MediaItem[]),
   ]);
   const discoveryMedia = [...popularMovies, ...popularTVShows, ...popularAnime, ...trending];
   const personalized = user
@@ -157,12 +161,11 @@ export default async function Home() {
             </>
           ) : (
             <>
-              <ContinueFromSection episodeItems={[]} />
-              <MixedContentSection id="minha-lista" title="Minha lista" subtitle="Conteúdos que você salvou para consumir depois" mediaItems={[]} href="/login" emptyMessage="Entre para salvar filmes, séries e animes na sua lista." emptyAction={{ href: "/login", label: "Entrar" }} />
-              <MixedContentSection id="descubra-seu-proximo-favorito" title="Descubra seu próximo favorito" subtitle="Sugestões gerais para você explorar." mediaItems={distinctMedia(discoveryMedia, new Set())} showAll={false} emptyMessage="Ainda não há sugestões disponíveis no momento." emptyAction={{ href: "/populares", label: "Explorar populares" }} mediaLabel="Sugestões gerais" />
+              {trendingMovies.length > 0 && <MixedContentSection id="filmes-em-alta" title="Filmes em alta" subtitle="Filmes em destaque hoje" mediaItems={trendingMovies} showAll={false} emptyMessage="Filmes em alta indisponíveis no momento." emptyAction={{ href: "/filmes/populares", label: "Explorar filmes" }} />}
+              {trendingTVShows.length > 0 && <MixedContentSection id="series-em-alta" title="Séries em Alta" subtitle="Séries em destaque hoje" mediaItems={trendingTVShows} showAll={false} emptyMessage="Séries em alta indisponíveis no momento." emptyAction={{ href: "/series/populares", label: "Explorar séries" }} />}
             </>
           )}
-          <DiscoverySection movies={popularMovies.slice(0, 8)} series={popularTVShows.slice(0, 8)} anime={popularAnime.slice(0, 8)} />
+          {user && <DiscoverySection movies={popularMovies.slice(0, 8)} series={popularTVShows.slice(0, 8)} anime={popularAnime.slice(0, 8)} />}
         </div>
       </DashboardShell>
       <Footer />

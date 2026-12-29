@@ -279,25 +279,6 @@ export function HeroBanner({
         </AnimatePresence>
       </section>
 
-      {allItems.length > 1 && (
-        <nav className="hero-slider-nav" aria-label="Selecionar destaque">
-          <div className="hero-slider-dots" role="tablist" aria-label="Destaques disponíveis">
-            {allItems.map((slide, index) => (
-              <button
-                key={`${slide.id}-${index}`}
-                type="button"
-                className={`hero-slider-dot ${index === activeIndex ? "is-active" : ""}`}
-                role="tab"
-                aria-selected={index === activeIndex}
-                aria-label={`Exibir destaque ${index + 1}`}
-                onClick={() => setActiveIndex(index)}
-                onFocus={() => setIsPaused(true)}
-                onBlur={() => setIsPaused(false)}
-              />
-            ))}
-          </div>
-        </nav>
-      )}
       </div>
     </>
   );
