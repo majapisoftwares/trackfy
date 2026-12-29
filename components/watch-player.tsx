@@ -86,6 +86,7 @@ export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: W
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const resume = useRef({ time: 0, paused: true });
+  const audioSeekedAt = useRef(0);
 
   // A Chromecast cannot merge separate audio, so it gets a rendition that carries its own sound.
   // Safari on iOS has no Cast framework and loading it rejects with an unhandled error.
@@ -103,6 +104,12 @@ export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: W
     return () => clearTimeout(timer);
   }, [airPlayHint]);
 
+  const rememberPosition = () => {
+    const video = videoRef.current;
+    // A quality that failed to load reports 0; keep the position from before it.
+    if (video?.readyState) resume.current = { time: video.currentTime, paused: video.paused };
+  };
+
   const syncAudio = () => {
     const video = videoRef.current;
     const audio = audioRef.current;
@@ -112,8 +119,13 @@ export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: W
     audio.muted = video.muted;
     audio.volume = video.volume;
     audio.playbackRate = video.playbackRate;
-    if (audio.readyState && Math.abs(audio.currentTime - video.currentTime) > 0.25)
+    // Seeking again before the previous seek lands restarts its download, and on a slow
+    // connection the audio would never play; only a seek that got stuck is repeated.
+    const seekPending = audio.seeking && performance.now() - audioSeekedAt.current < 3000;
+    if (audio.readyState && !seekPending && Math.abs(audio.currentTime - video.currentTime) > 0.25) {
+      audioSeekedAt.current = performance.now();
       audio.currentTime = video.currentTime;
+    }
     if (video.paused) audio.pause();
     // A pause or reload right after play() rejects with AbortError; that is not a playback failure.
     else if (audio.paused)
@@ -156,6 +168,13 @@ export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: W
       cancelled = true;
       video.removeEventListener("loadedmetadata", restore);
       audio?.pause();
+      // A replaced video keeps its connection open until it is garbage collected, and after a
+      // few switches the browser's limit of 6 per host leaves the new audio waiting.
+      setTimeout(() => {
+        if (video.isConnected) return;
+        video.removeAttribute("src");
+        video.load();
+      });
     };
   }, [videoId, selected, retry]);
 
@@ -288,8 +307,7 @@ export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: W
                             role="menuitemradio"
                             aria-checked={quality.id === selected.id}
                             onClick={() => {
-                              const video = videoRef.current;
-                              if (video) resume.current = { time: video.currentTime, paused: video.paused };
+                              rememberPosition();
                               setSelectedId(quality.id);
                               setMenuOpen(false);
                             }}
@@ -314,8 +332,7 @@ export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: W
                           const withSound = qualities.find((quality) => !quality.audio);
                           if (selected.audio && withSound) {
                             event.preventDefault();
-                            const video = videoRef.current;
-                            if (video) resume.current = { time: video.currentTime, paused: video.paused };
+                            rememberPosition();
                             setSelectedId(withSound.id);
                             setAirPlayHint(true);
                             return;

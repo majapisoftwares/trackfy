@@ -12,7 +12,7 @@
     "test:seed": "node --test tests/seed-public-video.test.cjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/playback.test.cjs tests/youtube-scan.test.cjs tests/cookie-rotation.test.cjs tests/seed-public-video.test.cjs"
+    "test": "node --test tests/playback.test.cjs tests/youtube-scan.test.cjs tests/cookie-rotation.test.cjs tests/seed-public-video.test.cjs tests/chunked-media.test.cjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.101.4",

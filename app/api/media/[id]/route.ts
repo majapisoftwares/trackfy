@@ -1,7 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { ObjectId } from "mongodb";
 import type { NextRequest } from "next/server";
+import { logger } from "@/src/lib/server/logger";
 import { getVideoCatalog, isObjectIdHex } from "@/src/lib/video/catalog";
+import { chunkHeader, joinMediaChunks, parseByteRange } from "@/src/lib/video/chunked-media";
 import { rewriteHlsPlaylist } from "@/src/lib/video/rewrite-hls-playlist";
 import { cookieHeaderFor, parseYoutubeCookies, youtubeCookieFile } from "@/src/lib/video/youtube/cookie-file";
 
@@ -90,39 +92,53 @@ async function proxy(request: NextRequest, id: string) {
 
   const upstreamAbort = new AbortController();
   request.signal.addEventListener("abort", () => upstreamAbort.abort(), { once: true });
-  const connectTimeout = setTimeout(() => upstreamAbort.abort(), 20_000);
 
-  let response: Response | undefined;
   let current = url;
-  try {
-    for (let redirects = 0; ; redirects++) {
-      const isManifest = current.pathname.startsWith("/api/manifest/");
-      const headers = new Headers();
-      const cookie = cookieHeaderFor(cookies, current);
-      if (cookie) headers.set("Cookie", cookie);
-      const range = request.headers.get("range");
-      const ifRange = request.headers.get("if-range");
-      if (!isManifest && range) headers.set("Range", range);
-      if (!isManifest && ifRange) headers.set("If-Range", ifRange);
-      response = await fetch(current, {
-        method: request.method,
-        headers,
-        redirect: "manual",
-        signal: upstreamAbort.signal,
-        cache: "no-store",
-      });
-      if (response.status < 300 || response.status >= 400) break;
-      const location = response.headers.get("location");
-      await response.body?.cancel();
-      if (!location || redirects >= 3) return empty(502);
-      const next = new URL(location, current);
-      if (!isAllowedSource(next)) return empty(502);
-      current = next;
+  const fetchUpstream = async (range: string | null, ifRange: string | null = null) => {
+    const connectTimeout = setTimeout(() => upstreamAbort.abort(), 20_000);
+    try {
+      for (let redirects = 0; ; redirects++) {
+        const isManifest = current.pathname.startsWith("/api/manifest/");
+        const headers = new Headers();
+        const cookie = cookieHeaderFor(cookies, current);
+        if (cookie) headers.set("Cookie", cookie);
+        if (!isManifest && range) headers.set("Range", range);
+        if (!isManifest && ifRange) headers.set("If-Range", ifRange);
+        const response = await fetch(current, {
+          method: request.method,
+          headers,
+          redirect: "manual",
+          signal: upstreamAbort.signal,
+          cache: "no-store",
+        });
+        if (response.status < 300 || response.status >= 400) return response;
+        const location = response.headers.get("location");
+        await response.body?.cancel();
+        if (!location || redirects >= 3) throw new Error("Invalid upstream redirect");
+        const next = new URL(location, current);
+        if (!isAllowedSource(next)) throw new Error("Upstream redirect is not allowed");
+        current = next;
+      }
+    } finally {
+      clearTimeout(connectTimeout);
     }
-  } catch {
+  };
+
+  const requestedRange = request.headers.get("range");
+  const range =
+    request.method === "GET" && url.pathname.startsWith("/videoplayback") ? parseByteRange(requestedRange) : undefined;
+  let response: Response;
+  try {
+    response = await fetchUpstream(
+      range ? chunkHeader(range.start, range.end) : requestedRange,
+      requestedRange ? request.headers.get("if-range") : null,
+    );
+  } catch (error) {
+    if (!request.signal.aborted) {
+      const { message, cause } = error as Error & { cause?: { code?: string } };
+      logger.warn({ itag: url.searchParams.get("itag"), error: message, code: cause?.code }, "Falha ao buscar mídia do YouTube");
+    }
     return empty(502);
-  } finally {
-    clearTimeout(connectTimeout);
   }
 
   // Upstream account cookies and redirect targets must remain on the server.
@@ -152,6 +168,18 @@ async function proxy(request: NextRequest, id: string) {
   for (const name of FORWARDED_HEADERS) {
     const value = response.headers.get(name);
     if (value) headers.set(name, value);
+  }
+  if (range && response.status === 206) {
+    const media = joinMediaChunks(response, range, (chunk) => fetchUpstream(chunk));
+    if (!media) {
+      logger.warn({ itag: url.searchParams.get("itag") }, "Resposta de mídia do YouTube sem Content-Range válido");
+      await response.body?.cancel();
+      return empty(502);
+    }
+    headers.set("Content-Length", String(media.end - media.start + 1));
+    if (requestedRange) headers.set("Content-Range", `bytes ${media.start}-${media.end}/${media.total}`);
+    else headers.delete("Content-Range");
+    return new Response(media.body, { status: requestedRange ? 206 : 200, headers });
   }
   const length = response.headers.get("content-length");
   if (length && !response.headers.get("content-encoding")) headers.set("Content-Length", length);

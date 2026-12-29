@@ -8,7 +8,7 @@ const contentSecurityPolicy = [
   "frame-ancestors 'none'",
   "object-src 'none'",
   "img-src 'self' data: https://image.tmdb.org https://cdn.myanimelist.net https://media.rawg.io https://cdn.simpleicons.org",
-  `script-src 'self' 'unsafe-inline'${isProduction ? "" : " 'unsafe-eval'"}`,
+  `script-src 'self' 'unsafe-inline' https://www.gstatic.com${isProduction ? "" : " http://www.gstatic.com"}${isProduction ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   // hls.js plays through MediaSource blob URLs and may run its demuxer in a blob worker.
