@@ -10,7 +10,10 @@ type AvailabilityQuery =
   | { mediaType: "movie"; tmdbId: number }
   | { mediaType: "tv"; tmdbId: number; seasonNumber: number; episodeNumber: number };
 
-export async function getWatchAvailability(query: AvailabilityQuery): Promise<WatchAvailability | null> {
+export async function getWatchAvailability(
+  query: AvailabilityQuery,
+  allowedVideoIds?: string[],
+): Promise<WatchAvailability | null> {
   const catalog = await getVideoCatalog();
   let title: { _id: { toHexString(): string }; videos: import("mongodb").ObjectId[] } | null = null;
 
@@ -29,7 +32,7 @@ export async function getWatchAvailability(query: AvailabilityQuery): Promise<Wa
   if (!title?.videos.length) return null;
 
   const videos = await catalog.videos
-    .find({ _id: { $in: title.videos } }, { projection: { language: 1 } })
+    .find({ _id: { $in: title.videos }, ...(allowedVideoIds ? { id: { $in: allowedVideoIds } } : {}) }, { projection: { language: 1 } })
     .toArray();
   if (!videos.length) return null;
   return {

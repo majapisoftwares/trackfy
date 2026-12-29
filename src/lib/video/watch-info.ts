@@ -2,13 +2,14 @@ import { copyFile, mkdtemp, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { ObjectId } from "mongodb";
-import youtubedl from "youtube-dl-exec";
 import { logger } from "@/src/lib/server/logger";
 import { getVideoCatalog, type TitleType } from "./catalog";
 import { ExtractionCache } from "./extraction-cache";
 import type { VideoLanguage } from "./languages";
+import { mediaUrl } from "./media-url";
 import type { PlaybackFormat } from "./playback-qualities";
 import { keepRotatedCookies, youtubeCookieFile, youtubeExtractorArgs } from "./youtube/cookie-file";
+import { ytDlp } from "./youtube/yt-dlp";
 
 type YtFormat = Omit<PlaybackFormat, "url"> & {
   url?: string;
@@ -72,7 +73,7 @@ const FORMAT_FIELDS = [
   "filesize",
 ] as const;
 
-async function extract(videoId: string, extractorArgs: string | undefined): Promise<YtResponse> {
+export async function extract(videoId: string, extractorArgs: string | undefined): Promise<YtResponse> {
   const cookieFile = youtubeCookieFile();
   const cookieDirectory = await mkdtemp(path.join(os.tmpdir(), "trackfy-cookies-"));
   try {
@@ -88,7 +89,7 @@ async function extract(videoId: string, extractorArgs: string | undefined): Prom
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
-    const info = (await youtubedl(
+    const info = (await ytDlp(
       `https://www.youtube.com/watch?v=${videoId}`,
       {
         dumpJson: true,
@@ -96,8 +97,8 @@ async function extract(videoId: string, extractorArgs: string | undefined): Prom
         ...(cookies ? { cookies } : {}),
         ...(extractorArgs ? { extractorArgs } : {}),
         jsRuntimes: `node:${process.execPath}`,
-      } as Parameters<typeof youtubedl>[1],
-      { windowsHide: true } as Parameters<typeof youtubedl>[2],
+      } as Parameters<typeof ytDlp>[1],
+      { windowsHide: true } as Parameters<typeof ytDlp>[2],
     )) as unknown as YtResponse;
     if (!info.formats?.length) throw new Error("No playable formats extracted");
     if (cookies) await keepRotatedCookies(cookies, cookieFile, savedMtime);
@@ -112,40 +113,46 @@ function pad(value: number) {
   return value.toString().padStart(2, "0");
 }
 
-export async function getWatchInfo(id: string): Promise<WatchInfo> {
+export async function findWatchTitle(id: string): Promise<Omit<WatchInfo, "videos"> & { videos: ObjectId[] }> {
   const catalog = await getVideoCatalog();
   const _id = new ObjectId(id);
 
-  const title = await (async () => {
-    const movie = await catalog.movies.findOne({ _id }, { projection: { videos: 1, title: 1 } });
-    if (movie) return { _id: id, type: "MOVIE" as const, title: movie.title, videos: movie.videos };
+  const movie = await catalog.movies.findOne({ _id }, { projection: { videos: 1, title: 1 } });
+  if (movie) return { _id: id, type: "MOVIE" as const, title: movie.title, videos: movie.videos };
 
-    const episode = await catalog.episodes.findOne(
-      { _id },
-      { projection: { videos: 1, title: 1, seasonId: 1, number: 1 } },
-    );
-    if (!episode || typeof episode.number !== "number") throw new WatchTitleNotFoundError();
-    const season = await catalog.seasons.findOne(
-      { _id: episode.seasonId },
-      { projection: { showId: 1, number: 1 } },
-    );
-    if (!season || typeof season.number !== "number") throw new WatchTitleNotFoundError();
-    const show = await catalog.shows.findOne(
-      { _id: season.showId, published: true },
-      { projection: { title: 1 } },
-    );
-    if (!show) throw new WatchTitleNotFoundError();
-    return {
-      _id: id,
-      type: "EPISODE" as const,
-      title: `${show.title} S${pad(season.number)}E${pad(episode.number)}${episode.title ? ` ${episode.title}` : ""}`,
-      showId: show._id.toHexString(),
-      videos: episode.videos,
-    };
-  })();
+  const episode = await catalog.episodes.findOne(
+    { _id },
+    { projection: { videos: 1, title: 1, seasonId: 1, number: 1 } },
+  );
+  if (!episode || typeof episode.number !== "number") throw new WatchTitleNotFoundError();
+  const season = await catalog.seasons.findOne(
+    { _id: episode.seasonId },
+    { projection: { showId: 1, number: 1 } },
+  );
+  if (!season || typeof season.number !== "number") throw new WatchTitleNotFoundError();
+  const show = await catalog.shows.findOne(
+    { _id: season.showId, published: true },
+    { projection: { title: 1 } },
+  );
+  if (!show) throw new WatchTitleNotFoundError();
+  return {
+    _id: id,
+    type: "EPISODE" as const,
+    title: `${show.title} S${pad(season.number)}E${pad(episode.number)}${episode.title ? ` ${episode.title}` : ""}`,
+    showId: show._id.toHexString(),
+    videos: episode.videos,
+  };
+}
+
+type PlaybackAccess = { origin: string; grant: string; videoIds: string[] };
+
+export async function getWatchInfo(id: string, access?: PlaybackAccess): Promise<WatchInfo> {
+  const title = await findWatchTitle(id);
+  const catalog = await getVideoCatalog();
+  const allowed = access ? title.videos.filter((video) => access.videoIds.includes(video.toHexString())) : title.videos;
 
   const videos = await catalog.videos
-    .find({ _id: { $in: title.videos } }, { projection: { channelId: 1, id: 1, language: 1 } })
+    .find({ _id: { $in: allowed } }, { projection: { channelId: 1, id: 1, language: 1 } })
     .toArray();
 
   const watchVideos = await Promise.all(
@@ -168,8 +175,7 @@ export async function getWatchInfo(id: string): Promise<WatchInfo> {
         const subtitleUrl = languages.length
           ? info.subtitles?.[languages[0]]?.find((s) => s.ext === "vtt")?.url
           : undefined;
-        if (subtitleUrl)
-          subtitle = `/api/media/${video._id.toHexString()}?source=${encodeURIComponent(subtitleUrl)}`;
+        if (subtitleUrl) subtitle = mediaUrl(video._id.toHexString(), subtitleUrl, access);
       } catch (error) {
         logger.error(
           {
@@ -181,7 +187,7 @@ export async function getWatchInfo(id: string): Promise<WatchInfo> {
         );
       }
 
-      const proxied = (url: string) => `/api/media/${video._id.toHexString()}?source=${encodeURIComponent(url)}`;
+      const proxied = (url: string) => mediaUrl(video._id.toHexString(), url, access);
       // YouTube serves seek previews as sprite sheets listed as "sb*" formats without a url.
       const sprite = formats
         .filter((format) => format.format_id.startsWith("sb") && format.fragments?.length && format.rows && format.columns)
@@ -209,7 +215,7 @@ export async function getWatchInfo(id: string): Promise<WatchInfo> {
             ...(Object.fromEntries(
               FORMAT_FIELDS.filter((field) => format[field] !== undefined).map((field) => [field, format[field]]),
             ) as Omit<PlaybackFormat, "url">),
-            url: `/api/media/${video._id.toHexString()}?source=${encodeURIComponent(format.url)}`,
+            url: proxied(format.url),
           })),
       };
     }),

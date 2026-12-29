@@ -1,6 +1,7 @@
-export function rewriteHlsPlaylist(playlist: string, baseUrl: string, videoId: string): string {
-  const local = (value: string) =>
-    `/api/media/${videoId}?source=${encodeURIComponent(new URL(value, baseUrl).href)}`;
+import { mediaUrl } from "./media-url.ts";
+
+export function rewriteHlsPlaylist(playlist: string, baseUrl: string, videoId: string, grant?: string | null): string {
+  const local = (value: string) => mediaUrl(videoId, new URL(value, baseUrl).href, { grant });
   return playlist
     .split(/\r?\n/)
     .map((line) => {

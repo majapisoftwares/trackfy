@@ -3,7 +3,10 @@ import { ObjectId } from "mongodb";
 import type { NextRequest } from "next/server";
 import { logger } from "@/src/lib/server/logger";
 import { getVideoCatalog, isObjectIdHex } from "@/src/lib/video/catalog";
+import { readGrant } from "@/src/lib/video/access";
+import { grantAllows } from "@/src/lib/video/access-rules";
 import { chunkHeader, joinMediaChunks, parseByteRange } from "@/src/lib/video/chunked-media";
+import { isStreamingOpen, isStreamingServer } from "@/src/lib/video/streaming-origin";
 import { rewriteHlsPlaylist } from "@/src/lib/video/rewrite-hls-playlist";
 import { cookieHeaderFor, parseYoutubeCookies, youtubeCookieFile } from "@/src/lib/video/youtube/cookie-file";
 
@@ -80,6 +83,13 @@ async function proxy(request: NextRequest, id: string) {
   }
   if (!isAllowedSource(url)) return empty(400);
 
+  const token = request.nextUrl.searchParams.get("grant");
+  if (!isStreamingOpen()) {
+    if (!isStreamingServer()) return empty(404);
+    const { grant, access } = await readGrant(token);
+    if (!grantAllows(grant, access, { videoId: id })) return empty(403);
+  }
+
   const catalog = await getVideoCatalog();
   if (!(await catalog.videos.findOne({ _id: new ObjectId(id) }, { projection: { _id: 1 } }))) return empty(404);
 
@@ -150,7 +160,7 @@ async function proxy(request: NextRequest, id: string) {
     if (playlist === null) return empty(502);
     let rewritten: string;
     try {
-      rewritten = rewriteHlsPlaylist(playlist, current.href, id);
+      rewritten = rewriteHlsPlaylist(playlist, current.href, id, token);
     } catch {
       return empty(502);
     }

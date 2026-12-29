@@ -186,6 +186,8 @@ export function WatchPlayer({ videoId, title, formats, subtitle, storyboard }: W
     ref: videoRef,
     src: selected.video.url,
     playsInline: true,
+    // The subtitle track only loads from the streaming server's address with this.
+    crossOrigin: "anonymous" as const,
     preload: "auto" as const,
     "aria-label": "Reprodutor de vídeo",
     onTimeUpdate: syncAudio,

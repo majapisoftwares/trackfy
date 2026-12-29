@@ -4,7 +4,12 @@ import path from "node:path";
 // One Google login serves every Trackfy brand channel; the file always stays on
 // the owner identity and brand channels are selected per request.
 export function youtubeCookieFile(): string {
-  return path.join(process.cwd(), "youtube-cookies.txt");
+  return path.join(appDataDirectory() ?? process.cwd(), "youtube-cookies.txt");
+}
+
+/** Where the streaming server keeps files across releases; absent on a developer's machine. */
+export function appDataDirectory(): string | undefined {
+  return process.env.APP_DATA_DIR?.trim() || undefined;
 }
 
 export function youtubeExtractorArgs(channel: { dataSyncId?: string }): string | undefined {
@@ -48,6 +53,11 @@ export function cookieHeaderFor(cookies: NetscapeCookie[], url: URL): string | u
   return matches.length ? matches.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ") : undefined;
 }
 
+export function hasYoutubeLogin(file: string): boolean {
+  const cookies = parseYoutubeCookies(file);
+  return LOGIN_COOKIES.some((name) => cookies.some((cookie) => cookie.name === name));
+}
+
 const LOGIN_COOKIES = ["SID", "__Secure-3PSID", "__Secure-1PSID"];
 
 // YouTube rotates the session cookies on every request and yt-dlp stores the new
@@ -57,8 +67,7 @@ const LOGIN_COOKIES = ["SID", "__Secure-3PSID", "__Secure-1PSID"];
 export async function keepRotatedCookies(usedCopy: string, savedFile: string, savedMtimeMs: number): Promise<boolean> {
   try {
     const rotated = await readFile(usedCopy, "utf8");
-    const cookies = parseYoutubeCookies(rotated);
-    if (!LOGIN_COOKIES.some((name) => cookies.some((cookie) => cookie.name === name))) return false;
+    if (!hasYoutubeLogin(rotated)) return false;
     const current = await stat(savedFile);
     if (Math.floor(current.mtimeMs) !== Math.floor(savedMtimeMs)) return false;
     if (rotated === (await readFile(savedFile, "utf8"))) return false;

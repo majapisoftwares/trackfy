@@ -97,6 +97,21 @@ O seed só insere documentos em `channels`, `videos` e `movies`, sem atualizar, 
 
 O vídeo depende da disponibilidade do YouTube e do acesso de rede do PC. Se o player mostrar vídeo indisponível, confira a saída do `npm run dev` e a versão do yt-dlp. Um vídeo público não precisa de cookies de login, mas o YouTube pode exigir verificação em algumas redes; não use as credenciais da conta Trackfy para contornar isso.
 
+## Streaming em produção
+
+O site fica na Vercel e o vídeo sai de outro servidor, `stream.trackfy.com`, que roda este mesmo app com `STREAMING_SERVER=1` e só responde `/api/stream`, `/api/media` e `/api/health`. Um push na `main` publica os dois.
+
+O acesso é fechado: só assiste a conta liberada, e só os vídeos liberados. Sem configuração, ninguém assiste. As duas listas ficam no ambiente do servidor de streaming (parâmetro cifrado `/majapi/apps/trackfy-streaming/env` na AWS):
+
+- `STREAMING_ALLOWED_USERS`: ids das contas (`users._id`), separados por vírgula. O e-mail não serve, porque o cadastro não o confirma.
+- `STREAMING_ALLOWED_VIDEOS`: ids dos vídeos no YouTube, separados por vírgula. Libere só o que vocês têm direito de exibir.
+
+Depois de mudar o ambiente, reaplique-o no app `trackfy-streaming` do Workbench Cloud.
+
+A sessão do YouTube fica no disco do servidor, com cópia cifrada em `/majapi/apps/trackfy-streaming/youtube-session`. O servidor salva nela os cookies que o YouTube troca. Para fazer um login novo, grave o arquivo exportado nesse parâmetro: o servidor o adota em até 15 minutos. Uma vez por dia ele atualiza o yt-dlp e testa um vídeo privado; `https://stream.trackfy.com/api/health/session` responde 503 quando a sessão precisa ser refeita.
+
+No desenvolvimento local (`npm run dev`) o player toca direto, sem login e sem as listas.
+
 ## API
 
 As rotas de acompanhamento, autenticação e integração com o catálogo ficam em `app/api`. A documentação dos endpoints e detalhes da persistência estão em [BACKEND.md](BACKEND.md).
