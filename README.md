@@ -106,6 +106,10 @@ O acesso é fechado: só assiste a conta liberada, e só os vídeos liberados. S
 - `STREAMING_ALLOWED_USERS`: ids das contas (`users._id`), separados por vírgula. O e-mail não serve, porque o cadastro não o confirma.
 - `STREAMING_ALLOWED_VIDEOS`: ids dos vídeos no YouTube, separados por vírgula. Libere só o que vocês têm direito de exibir.
 
+Com `STREAMING_TEST_TITLE=1`, o servidor cadastra o Big Buck Bunny (o mesmo de `npm run seed:public-video`) para testar o player em produção. Ele só toca para quem estiver nas duas listas.
+
+O add-on do Stremio (`/api/stremio`) não tem login, por isso só responde no desenvolvimento local.
+
 Depois de mudar o ambiente, reaplique-o no app `trackfy-streaming` do Workbench Cloud.
 
 A sessão do YouTube fica no disco do servidor, com cópia cifrada em `/majapi/apps/trackfy-streaming/youtube-session`. O servidor salva nela os cookies que o YouTube troca. Para fazer um login novo, grave o arquivo exportado nesse parâmetro: o servidor o adota em até 15 minutos. Uma vez por dia ele atualiza o yt-dlp e testa um vídeo privado; `https://stream.trackfy.com/api/health/session` responde 503 quando a sessão precisa ser refeita.

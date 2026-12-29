@@ -2,7 +2,9 @@ import { execFile } from "node:child_process";
 import { chmod, copyFile, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { seedPublicVideo } from "@/scripts/seed-public-video.cjs";
 import { logger } from "@/src/lib/server/logger";
+import { getDatabase } from "@/src/lib/server/mongodb";
 import { publishStreamingAccess } from "./access";
 import { parseAccess } from "./access-rules";
 import { extract } from "./watch-info";
@@ -65,6 +67,7 @@ async function tick() {
 
 export async function startStreamingServer(): Promise<void> {
   await publishStreamingAccess(parseAccess(process.env));
+  if (process.env.STREAMING_TEST_TITLE === "1") await seedPublicVideo(await getDatabase()).catch(fail("test-title"));
   const binary = updatableYtDlpPath();
   if (binary) await chmod(binary, 0o755).then(() => setYtDlp(binary), () => undefined);
   void tick();
