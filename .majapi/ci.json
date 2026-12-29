@@ -1,0 +1,12 @@
+{
+  "hosted": {
+    "app": "trackfy-streaming",
+    "domain": "stream.trackfy.com",
+    "buildCommand": "npm run build:streaming",
+    "healthPath": "/api/health"
+  },
+  "ci": {
+    "workbench": true,
+    "checks": ["typecheck", "test", "build"]
+  }
+}

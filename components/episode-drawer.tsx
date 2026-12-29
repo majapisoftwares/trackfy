@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Drawer } from "./interior/drawer";
 import { TrailerButton } from "./trailer-button";
+import { WatchButton } from "./watch-button";
 import { useTracking } from "@/src/lib/tracking/client";
 import { useAuthSession } from "@/src/lib/auth/client";
 import { episodeKey } from "@/src/lib/tracking/types";
@@ -220,6 +221,12 @@ export function EpisodeDrawer({
 
         {/* Action Buttons */}
         <div className="flex flex-col gap-2.5 mt-1">
+          <WatchButton
+            tmdbId={showId}
+            seasonNumber={seasonNumber}
+            episodeNumber={episodeNumber}
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-white/10 bg-[#1a1a20] py-3 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+          />
           {/* Primary Action: Marcar como assistido */}
           {isAuthenticated ? (
             <button

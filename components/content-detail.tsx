@@ -29,6 +29,7 @@ import { DropdownMenu } from "./interior/dropdown";
 import { FixedBackdrop } from "./fixed-backdrop";
 import { useEpisodeDrawer } from "@/components/episode-drawer-context";
 import { CustomListPicker } from "./custom-list-picker";
+import { WatchButton } from "./watch-button";
 
 function EpisodeCard({
   showId,
@@ -419,6 +420,12 @@ export function ContentDetail({
 
             <div className="detail-actions flex flex-wrap items-center gap-1.5 mt-5">
               <div className="detail-primary-actions">
+                {content.mediaType === "movie" && (
+                  <WatchButton
+                    tmdbId={content.id}
+                    className="flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.06] backdrop-blur-md text-stone-200 hover:text-white hover:bg-white/[0.12] hover:border-white/[0.22] text-sm font-medium px-4 py-2.5 transition-all shrink-0"
+                  />
+                )}
                 {isAuthenticated ? (
                   <>
                     <button

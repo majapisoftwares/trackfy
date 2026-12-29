@@ -1,23 +1,39 @@
 import type { NextConfig } from "next";
+import { isStreamingServer, streamingOrigin } from "./src/lib/video/streaming-origin";
 
 const isProduction = process.env.NODE_ENV === "production";
+const videoSource = streamingOrigin() ? ` ${streamingOrigin()}` : "";
 const contentSecurityPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
   "object-src 'none'",
-  "img-src 'self' data: https://image.tmdb.org https://cdn.myanimelist.net https://media.rawg.io https://cdn.simpleicons.org",
-  `script-src 'self' 'unsafe-inline'${isProduction ? "" : " 'unsafe-eval'"}`,
+  `img-src 'self' data: https://image.tmdb.org https://cdn.myanimelist.net https://media.rawg.io https://cdn.simpleicons.org${videoSource}`,
+  `script-src 'self' 'unsafe-inline' https://www.gstatic.com${isProduction ? "" : " http://www.gstatic.com"}${isProduction ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
-  "connect-src 'self' https://api.jikan.moe",
+  // hls.js plays through MediaSource blob URLs and may run its demuxer in a blob worker.
+  `media-src 'self' blob:${videoSource}`,
+  "worker-src 'self' blob:",
+  `connect-src 'self' https://api.jikan.moe${videoSource}`,
   "frame-src https://www.youtube-nocookie.com",
   ...(isProduction ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Both resolve executables (yt-dlp, Chromium) relative to their install folders.
+  serverExternalPackages: ["youtube-dl-exec", "playwright"],
+  async rewrites() {
+    if (!isStreamingServer()) return [];
+    // The streaming server runs this same app but answers only for the video.
+    return {
+      beforeFiles: [{ source: "/:path((?!api/(?:health|media|stream)(?:/|$)).*)", destination: "/api/unavailable" }],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async headers() {
     return [
       {

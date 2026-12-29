@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Archive, ChevronRight, LogOut, Settings, UserPlus, UserRound } from "lucide-react";
+import { Archive, ChevronRight, LogOut, Settings, UserPlus, UserRound, ListVideo } from "lucide-react";
 import { useState } from "react";
 import { type SessionPayload, useAuthSession } from "@/src/lib/auth/client";
 
@@ -107,6 +107,11 @@ export function AuthNav({ drawer = false }: { drawer?: boolean }) {
           <Link href="/configuracoes" onClick={() => setIsMenuOpen(false)} role="menuitem">
             <Settings aria-hidden="true" size={17} /> Configurações
           </Link>
+          {session.data.user.isAdmin && (
+            <Link href="/painel/youtube" onClick={() => setIsMenuOpen(false)} role="menuitem">
+              <ListVideo aria-hidden="true" size={17} /> YouTube
+            </Link>
+          )}
           <button
             type="button"
             role="menuitem"
