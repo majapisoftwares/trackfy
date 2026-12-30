@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { NO_ACCESS, grantAllows, parseAccess } = require("../src/lib/video/access-rules.ts");
+const { NO_ACCESS, allowsUser, grantAllows, parseAccess } = require("../src/lib/video/access-rules.ts");
 const { isStreamingOpen, streamingOrigin } = require("../src/lib/video/streaming-origin.ts");
 const { rewriteHlsPlaylist } = require("../src/lib/video/rewrite-hls-playlist.ts");
 
@@ -26,6 +26,17 @@ test("an e-mail or a malformed video id is refused instead of ignored", () => {
   assert.throws(() => parseAccess({ STREAMING_ALLOWED_USERS: "someone@example.com" }), /Invalid/);
   assert.throws(() => parseAccess({ STREAMING_ALLOWED_VIDEOS: "https://youtu.be/x" }), /Invalid/);
   assert.deepEqual(parseAccess({ STREAMING_ALLOWED_USERS: ` ${user}, ${user}`, STREAMING_ALLOWED_VIDEOS: "aqz-KE-bpKQ" }), access);
+});
+
+test("every signed-in account can be allowed, still only for the listed videos and granted title", () => {
+  const everyone = parseAccess({ STREAMING_ALLOWED_USERS: "*", STREAMING_ALLOWED_VIDEOS: "aqz-KE-bpKQ" });
+  assert.equal(allowsUser(everyone, "b".repeat(24)), true);
+  assert.equal(allowsUser(access, "b".repeat(24)), false);
+  assert.deepEqual(everyone.videoIds, ["aqz-KE-bpKQ"]);
+  assert.equal(grantAllows(grant, everyone, { titleId: "t1" }), true);
+  assert.equal(grantAllows(grant, everyone, { titleId: "t2" }), false);
+  assert.equal(grantAllows(null, everyone, { titleId: "t1" }), false);
+  assert.throws(() => parseAccess({ STREAMING_ALLOWED_VIDEOS: "*" }), /Invalid/);
 });
 
 test("only local development plays without the login", () => {

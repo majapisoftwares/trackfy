@@ -103,7 +103,7 @@ O site fica na Vercel e o vídeo sai de outro servidor, `stream.trackfy.com`, qu
 
 O acesso é fechado: só assiste a conta liberada, e só os vídeos liberados. Sem configuração, ninguém assiste. As duas listas ficam no ambiente do servidor de streaming (parâmetro cifrado `/majapi/apps/trackfy-streaming/env` na AWS):
 
-- `STREAMING_ALLOWED_USERS`: ids das contas (`users._id`), separados por vírgula. O e-mail não serve, porque o cadastro não o confirma.
+- `STREAMING_ALLOWED_USERS`: ids das contas (`users._id`), separados por vírgula, ou `*` para qualquer conta que tenha entrado no site. O e-mail não serve, porque o cadastro não o confirma.
 - `STREAMING_ALLOWED_VIDEOS`: ids dos vídeos no YouTube, separados por vírgula. Libere só o que vocês têm direito de exibir.
 
 Com `STREAMING_TEST_TITLE=1`, o servidor cadastra o Big Buck Bunny (o mesmo de `npm run seed:public-video`) para testar o player em produção. Ele só toca para quem estiver nas duas listas.

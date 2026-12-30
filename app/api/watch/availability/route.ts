@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { apiError, jsonNoStore } from "@/src/lib/server/api-response";
 import { getAuthenticatedUser } from "@/src/lib/auth/session";
 import { readStreamingAccess } from "@/src/lib/video/access";
+import { allowsUser } from "@/src/lib/video/access-rules";
 import { getWatchAvailability } from "@/src/lib/video/availability";
 import { isStreamingOpen } from "@/src/lib/video/streaming-origin";
 
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest) {
     const user = await getAuthenticatedUser(request);
     if (!user) return jsonNoStore(null);
     const access = await readStreamingAccess();
-    if (!access.userIds.includes(user.id)) return jsonNoStore(null);
+    if (!allowsUser(access, user.id)) return jsonNoStore(null);
     allowed = access.videoIds;
   }
   if (mediaType === "movie") return jsonNoStore(await getWatchAvailability({ mediaType, tmdbId }, allowed));

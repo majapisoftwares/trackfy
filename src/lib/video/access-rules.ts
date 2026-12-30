@@ -4,6 +4,11 @@ export type StreamingGrant = { userId: string; titleId: string; videoIds: string
 
 export const NO_ACCESS: StreamingAccess = { userIds: [], videoIds: [] };
 
+/** `*` in the list stands for every signed-in account. */
+export function allowsUser(access: StreamingAccess, userId: string): boolean {
+  return access.userIds.includes("*") || access.userIds.includes(userId);
+}
+
 export function parseAccess(env: Record<string, string | undefined>): StreamingAccess {
   const list = (value: string | undefined, pattern: RegExp) => {
     const items = (value ?? "").split(",").map((item) => item.trim()).filter(Boolean);
@@ -13,7 +18,7 @@ export function parseAccess(env: Record<string, string | undefined>): StreamingA
   };
   return {
     // Accounts are named by id: the sign-up doesn't confirm e-mails, so anyone could register an allowed one.
-    userIds: list(env.STREAMING_ALLOWED_USERS, /^[a-f\d]{24}$/),
+    userIds: list(env.STREAMING_ALLOWED_USERS, /^(\*|[a-f\d]{24})$/),
     videoIds: list(env.STREAMING_ALLOWED_VIDEOS, /^[\w-]{11}$/),
   };
 }
@@ -24,6 +29,6 @@ export function grantAllows(
   wanted: { titleId: string } | { videoId: string },
   now = Date.now(),
 ): boolean {
-  if (!grant || grant.expiresAt.getTime() <= now || !access.userIds.includes(grant.userId)) return false;
+  if (!grant || grant.expiresAt.getTime() <= now || !allowsUser(access, grant.userId)) return false;
   return "titleId" in wanted ? grant.titleId === wanted.titleId : grant.videoIds.includes(wanted.videoId);
 }
