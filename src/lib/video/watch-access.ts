@@ -1,5 +1,6 @@
 import { logger } from "@/src/lib/server/logger";
 import { createStreamingGrant, readStreamingAccess } from "./access";
+import { allowsUser } from "./access-rules";
 import { getVideoCatalog } from "./catalog";
 import { streamingOrigin } from "./streaming-origin";
 import { findWatchTitle, WatchTitleNotFoundError, type WatchInfo } from "./watch-info";
@@ -7,7 +8,7 @@ import { findWatchTitle, WatchTitleNotFoundError, type WatchInfo } from "./watch
 /** What an account may watch of a title, played from the streaming server. */
 export async function getGrantedWatchInfo(id: string, userId: string): Promise<WatchInfo> {
   const [title, access] = await Promise.all([findWatchTitle(id), readStreamingAccess()]);
-  if (!access.userIds.includes(userId)) throw new WatchTitleNotFoundError();
+  if (!allowsUser(access, userId)) throw new WatchTitleNotFoundError();
   const { videos } = await getVideoCatalog();
   const allowed = await videos
     .find({ _id: { $in: title.videos }, id: { $in: access.videoIds } }, { projection: { _id: 1 } })
